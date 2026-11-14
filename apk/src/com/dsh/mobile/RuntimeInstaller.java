@@ -1,8 +1,10 @@
 package com.dsh.mobile;
 
 import android.content.Context;
+import android.os.Build;
 import android.util.Log;
-
+import com.dsh.mobile.RuntimeInstaller;
+import com.dsh.mobile.TarGzExtractor;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -15,306 +17,422 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** 运行时安装：内置 proot 二进制、解压 rootfs、应用修复补丁。 */
+/* loaded from: D:\1231\dsh-mobile\recover\classes.dex */
 public final class RuntimeInstaller {
-
-    private static final String TAG = "DshInstaller";
-    /** proot 本体 + 执行 guest ELF 必需的 loader，以及两个 .so 依赖 */
-    private static final String[] BINARIES = {
-            "proot", "loader", "loader32", "libtalloc.so.2", "libandroid-shmem.so"
-    };
     public static final String ASSET_ROOTFS = "rootfs.tar.gz";
-    /** 解压所需最小空间（解析后 ~3 GB + 余量） */
-    public static final long NEED_BYTES = 1200L * 1024 * 1024;
     /** 解压进行中标记：存在则表示上次解压未完成，启动时应清理重来。 */
     public static final String MARK_IN_PROGRESS = ".dsh-extract-in-progress";
-
-    public interface Progress {
-        void onProgress(long entries, String currentName);
-    }
+    /** 内置 DSH（Harness）版本：rootfs 里的标记文件必须与之一致，否则视为旧运行时并重新解压。 */
+    public static final String HARNESS_VERSION = "0.2.2-rc.1";
+    public static final String MARK_HARNESS = "opt/dsh/.dsh-mobile-harness";
+    /** 重建 rootfs 时暂存用户数据（/root/.dsh-phone：聊天记录 / 登录凭据 / 设置）的目录名。 */
+    private static final String PRESERVED_HOME = "dsh-home-preserved";
+    private static final String[] BINARIES = {"proot", "loader", "loader32", "libtalloc.so.2", "libandroid-shmem.so"};
+    public static final long NEED_BYTES = 1258291200;
+    private static final String TAG = "DshInstaller";
 
     public interface Logger {
-        void log(String line);
+        void log(String str);
     }
 
-    private RuntimeInstaller() {}
+    public interface Progress {
+        void onProgress(long j, String str);
+    }
 
-    // ── 诊断信息 ────────────────────────────────────────────────────────
+    private RuntimeInstaller() {
+    }
 
-    public static String describeEnv(Context ctx) {
+    public static String describeEnv(Context context) {
         StringBuilder sb = new StringBuilder();
-        File files = ctx.getFilesDir();
-        File cache = ctx.getCacheDir();
-        sb.append("filesDir=").append(files == null ? "null" : files.getAbsolutePath()).append('\n');
-        if (files != null) {
-            sb.append("  exists=").append(files.exists())
-              .append(" isDir=").append(files.isDirectory())
-              .append(" canWrite=").append(files.canWrite())
-              .append(" usable=").append(files.getUsableSpace() / 1024 / 1024).append(" MB")
-              .append(" total=").append(files.getTotalSpace() / 1024 / 1024).append(" MB").append('\n');
+        File filesDir = context.getFilesDir();
+        File cacheDir = context.getCacheDir();
+        sb.append("filesDir=").append(filesDir == null ? "null" : filesDir.getAbsolutePath()).append('\n');
+        if (filesDir != null) {
+            sb.append("  exists=").append(filesDir.exists()).append(" isDir=").append(filesDir.isDirectory()).append(" canWrite=").append(filesDir.canWrite()).append(" usable=").append((filesDir.getUsableSpace() / 1024) / 1024).append(" MB").append(" total=").append((filesDir.getTotalSpace() / 1024) / 1024).append(" MB").append('\n');
         }
-        sb.append("cacheDir=").append(cache == null ? "null" : cache.getAbsolutePath()).append('\n');
-        sb.append("sdkInt=").append(android.os.Build.VERSION.SDK_INT)
-          .append(" abi=").append(android.os.Build.SUPPORTED_ABIS[0]).append('\n');
+        sb.append("cacheDir=").append(cacheDir != null ? cacheDir.getAbsolutePath() : "null").append('\n');
+        sb.append("sdkInt=").append(Build.VERSION.SDK_INT).append(" abi=").append(Build.SUPPORTED_ABIS[0]).append('\n');
         return sb.toString();
     }
 
-    // ── proot 二进制 ────────────────────────────────────────────────────
-
-    public static void installBinaries(Context ctx) throws IOException {
-        File dir = new File(ctx.getFilesDir(), "runtime");
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw new IOException("无法创建 runtime 目录: " + dir
-                    + "（父目录存在=" + dir.getParentFile().exists()
-                    + "，可写=" + dir.getParentFile().canWrite() + "）");
+    public static void installBinaries(Context context) throws IOException {
+        File file = new File(context.getFilesDir(), "runtime");
+        if (!file.exists() && !file.mkdirs()) {
+            throw new IOException("无法创建 runtime 目录: " + file + "（父目录存在=" + file.getParentFile().exists() + "，可写=" + file.getParentFile().canWrite() + "）");
         }
-        for (String name : BINARIES) {
-            File out = new File(dir, name);
-            if (out.exists() && out.length() > 0) {
-                out.setExecutable(true, false);
-                continue;
+        for (String str : BINARIES) {
+            File file2 = new File(file, str);
+            if (file2.exists() && file2.length() > 0) {
+                file2.setExecutable(true, false);
+            } else {
+                InputStream open = context.getAssets().open("runtime/" + str);
+                try {
+                    FileOutputStream fileOutputStream = new FileOutputStream(file2);
+                    try {
+                        byte[] bArr = new byte[65536];
+                        while (true) {
+                            int read = open.read(bArr);
+                            if (read <= 0) {
+                                break;
+                            } else {
+                                fileOutputStream.write(bArr, 0, read);
+                            }
+                        }
+                        fileOutputStream.close();
+                        if (open != null) {
+                            open.close();
+                        }
+                        if (!file2.setExecutable(true, false)) {
+                            throw new IOException("无法设置可执行权限: " + str);
+                        }
+                        Log.i(TAG, "installed " + str + " (" + file2.length() + " B)");
+                    } finally {
+                    }
+                } catch (Throwable th) {
+                    if (open != null) {
+                        try {
+                            open.close();
+                        } catch (Throwable th2) {
+                            th.addSuppressed(th2);
+                        }
+                    }
+                    throw th;
+                }
             }
-            try (InputStream in = ctx.getAssets().open("runtime/" + name);
-                 FileOutputStream fo = new FileOutputStream(out)) {
-                byte[] buf = new byte[1 << 16];
-                int n;
-                while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
-            }
-            if (!out.setExecutable(true, false)) throw new IOException("无法设置可执行权限: " + name);
-            Log.i(TAG, "installed " + name + " (" + out.length() + " B)");
         }
     }
 
-    // ── 内置 rootfs 包 ──────────────────────────────────────────────────
-
-    public static boolean hasBundledRootfs(Context ctx) {
+    public static boolean hasBundledRootfs(Context context) {
+        String[] list = null;
         try {
-            String[] list = ctx.getAssets().list("");
-            if (list == null) return false;
-            for (String n : list) {
-                if (n.equals(ASSET_ROOTFS) || n.equals(ASSET_ROOTFS + ".gz")) return true;
-            }
+            list = context.getAssets().list("");
         } catch (IOException e) {
             Log.w(TAG, "list assets failed", e);
+        }
+        if (list == null) {
+            return false;
+        }
+        for (String str : list) {
+            if (str.equals(ASSET_ROOTFS) || str.equals("rootfs.tar.gz.gz")) {
+                return true;
+            }
         }
         return false;
     }
 
-    public static InputStream openBundledRootfs(Context ctx) throws IOException {
+    public static InputStream openBundledRootfs(Context context) throws IOException {
         try {
-            return ctx.getAssets().open(ASSET_ROOTFS);
-        } catch (IOException first) {
-            return ctx.getAssets().open(ASSET_ROOTFS + ".gz");
+            return context.getAssets().open(ASSET_ROOTFS);
+        } catch (IOException e) {
+            return context.getAssets().open("rootfs.tar.gz.gz");
         }
     }
 
-    public static boolean rootfsReady(File filesDir) {
-        File rootfs = new File(filesDir, "rootfs");
-        // 上次解压未完成（闪退/被杀/出错）→ 判定未就绪，启动时会清理重来
-        if (new File(rootfs, MARK_IN_PROGRESS).exists()) return false;
-        if (!new File(rootfs, "etc/debian_version").exists()) return false;
-        // 有效性检查：工作区包必须已链接（旧版本/损坏的 rootfs 缺这个 → 重新解压）
-        File cordis = new File(filesDir, "rootfs/opt/dsh/node_modules/@deepseek-ai/cordis/package.json");
-        if (!cordis.exists()) {
-            Log.w(TAG, "rootfs 存在但缺少 @deepseek-ai/cordis 链接，判定为旧版损坏 rootfs");
+    public static boolean rootfsReady(File file) {
+        File file2 = new File(file, "rootfs");
+        if (new File(file2, MARK_IN_PROGRESS).exists()) {
+            return false;
+        }
+        if (!new File(file, "rootfs/etc/debian_version").exists()) {
+            return false;
+        }
+        if (!new File(file, "rootfs/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()) {
+            Log.w(TAG, "rootfs 存在但缺少 @deepseek-ai/dsh，判定为旧版损坏 rootfs");
+            return false;
+        }
+        File harness = new File(file, MARK_HARNESS);
+        if (!harness.isFile()) {
+            Log.w(TAG, "rootfs 缺少 harness 版本标记，判定为旧版运行时（需要重新解压）");
+            return false;
+        }
+        try {
+            String bundled = new String(Files.readAllBytes(harness.toPath()), "UTF-8").trim();
+            if (!HARNESS_VERSION.equals(bundled)) {
+                Log.w(TAG, "rootfs harness=" + bundled + "，内置 harness=" + HARNESS_VERSION + "，需要重新解压");
+                return false;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "读取 harness 版本标记失败: " + e);
             return false;
         }
         return true;
     }
 
     /** 上次解压是否被中断（存在进行中标记）。 */
-    public static boolean hasInterruptedExtraction(File filesDir) {
-        return new File(new File(filesDir, "rootfs"), MARK_IN_PROGRESS).exists();
+    public static boolean hasInterruptedExtraction(File file) {
+        return new File(new File(file, "rootfs"), MARK_IN_PROGRESS).exists();
     }
 
-
-    // ── 解压（自带 tar.gz 解析）─────────────────────────────────────────
-
-    public static long extractRootfs(InputStream raw, File destDir, Progress cb) throws IOException {
-        File parent = destDir.getAbsoluteFile().getParentFile();
-        if (parent == null) throw new IOException("目标目录无父目录: " + destDir);
-        if (!parent.exists() && !parent.mkdirs()) throw new IOException("无法创建父目录: " + parent);
-        long usable = parent.getUsableSpace();
-        if (usable > 0 && usable < NEED_BYTES) {
-            throw new IOException("存储空间不足：可用 " + (usable / 1024 / 1024)
-                    + " MB，至少需要 " + (NEED_BYTES / 1024 / 1024) + " MB");
+    public static long extractRootfs(InputStream inputStream, File file, final Progress progress) throws IOException {
+        File parentFile = file.getAbsoluteFile().getParentFile();
+        if (parentFile == null) {
+            throw new IOException("目标目录无父目录: " + file);
         }
-
-        // 1) 清理旧目录：优先 rename 成 .old-<ts>（rename 不关心目录内容/权限，比递归删除可靠），
-        //    删除放后台线程做，避免 3 GB / 8 万个文件卡住解压流程。
-        if (destDir.exists()) {
-            File old = new File(parent, destDir.getName() + ".old-" + System.currentTimeMillis());
-            if (destDir.renameTo(old)) {
-                Log.i(TAG, "旧 rootfs 已移出 " + old.getAbsolutePath() + "，后台删除");
-                scheduleDelete(old);
+        if (!parentFile.exists() && !parentFile.mkdirs()) {
+            throw new IOException("无法创建父目录: " + parentFile);
+        }
+        long usableSpace = parentFile.getUsableSpace();
+        if (usableSpace > 0 && usableSpace < NEED_BYTES) {
+            throw new IOException("存储空间不足：可用 " + ((usableSpace / 1024) / 1024) + " MB，至少需要 " + ((NEED_BYTES / 1024) / 1024) + " MB");
+        }
+        // 0) 暂存用户数据（DSH_HOME：聊天记录 / 登录凭据 / 设置），重建 rootfs 后原样搬回
+        File preservedHome = new File(parentFile, PRESERVED_HOME);
+        File previousHome = new File(file, "root/.dsh-phone");
+        if (!preservedHome.exists() && previousHome.isDirectory()) {
+            if (previousHome.renameTo(preservedHome)) {
+                Log.i(TAG, "已暂存用户数据: " + preservedHome.getAbsolutePath());
             } else {
-                Log.w(TAG, "旧 rootfs rename 失败，改为直接递归删除: " + destDir);
-                deleteQuietly(destDir);
-                if (destDir.exists()) {
-                    throw new IOException("旧 rootfs 无法清理: " + destDir
-                            + "（可尝试「设置 → 应用 → DSH → 存储 → 清除数据」后重开）");
+                Log.w(TAG, "用户数据暂存失败（继续重建，聊天记录会丢失）: " + previousHome);
+            }
+        }
+        // 1) 清理旧目录：优先 rename 成 .old-<ts>（rename 不关心目录内容/权限，比递归删除可靠），删除交给后台线程
+        if (file.exists()) {
+            File file3 = new File(parentFile, file.getName() + ".old-" + System.currentTimeMillis());
+            if (file.renameTo(file3)) {
+                Log.i(TAG, "旧 rootfs 已移出 " + file3.getAbsolutePath() + "，后台删除");
+                scheduleDelete(file3);
+            } else {
+                Log.w(TAG, "旧 rootfs rename 失败，改为递归删除: " + file);
+                deleteQuietly(file);
+                if (file.exists()) {
+                    throw new IOException("旧 rootfs 无法清理: " + file + "（可尝试「设置 → 应用 → DSH → 存储 → 清除数据」后重开）");
                 }
             }
         }
-
-        // 2) 直接解压到目标目录（不再 tmp + rename：Android 16 上 rename 目录可能失败）
-        if (!destDir.mkdirs()) {
-            throw new IOException("无法创建解压目录: " + destDir
-                    + "（parent exists=" + parent.exists()
-                    + " canWrite=" + parent.canWrite()
-                    + " usable=" + (parent.getUsableSpace() / 1024 / 1024) + " MB）");
+        // 2) 直接解压到目标目录（不再 tmp + rename：Android 16 上 rename 目录会失败）
+        if (!file.mkdirs()) {
+            throw new IOException("无法创建解压目录: " + file + "（parent exists=" + parentFile.exists() + " canWrite=" + parentFile.canWrite() + " usable=" + ((parentFile.getUsableSpace() / 1024) / 1024) + " MB）");
         }
-
-        // 3) 进行中标记：解压期间存在；成功后才删除。中途失败 → 下次启动整体清理重来。
-        File mark = new File(destDir, MARK_IN_PROGRESS);
-        try (FileOutputStream fo = new FileOutputStream(mark)) {
-            fo.write("extracting".getBytes("UTF-8"));
+        // 3) 进行中标记：成功后才删除；中途失败 → 下次启动整体清理重来
+        File file4 = new File(file, MARK_IN_PROGRESS);
+        try (FileOutputStream fileOutputStream = new FileOutputStream(file4)) {
+            fileOutputStream.write("extracting".getBytes("UTF-8"));
         } catch (Exception e) {
             Log.w(TAG, "write in-progress marker failed", e);
         }
-
-        long count;
+        long extract;
         try {
-            count = TarGzExtractor.extract(raw, destDir, (n, name) -> {
-                if (cb != null) cb.onProgress(n, name);
+            extract = TarGzExtractor.extract(inputStream, file, new TarGzExtractor.Sink() { // from class: com.dsh.mobile.RuntimeInstaller$$ExternalSyntheticLambda1
+                @Override // com.dsh.mobile.TarGzExtractor.Sink
+                public final void onEntry(long j, String str) {
+                    RuntimeInstaller.lambda$extractRootfs$0(progress, j, str);
+                }
             });
-        } catch (Throwable e) {
-            Log.e(TAG, "extract failed, keep marker for cleanup on next launch", e);
-            throw e;
+        } catch (Throwable th) {
+            Log.e(TAG, "extract failed, keep marker for cleanup on next launch", th);
+            throw th;
         }
+        deleteQuietly(file4);
+        restorePreservedHome(new File(file, "root"), parentFile);
+        Log.i(TAG, "rootfs 解压完成: " + extract + " 条目（harness " + HARNESS_VERSION + "）");
+        return extract;
+    }
 
-        deleteQuietly(mark);
-        Log.i(TAG, "rootfs 解压完成: " + count + " 条目");
-        return count;
+    /** 把重建前暂存的 DSH_HOME 搬回新 rootfs；失败时保留暂存目录供下次启动重试。 */
+    private static void restorePreservedHome(File file, File file2) {
+        File file3 = new File(file2, PRESERVED_HOME);
+        if (!file3.isDirectory()) {
+            return;
+        }
+        File file4 = new File(file, ".dsh-phone");
+        if (file4.exists()) {
+            // 新 rootfs 自带一份空白 DSH_HOME 骨架；用户数据优先，删掉骨架后再搬回
+            deleteQuietly(file4);
+            if (file4.exists()) {
+                Log.w(TAG, "清理 rootfs 自带 DSH_HOME 失败，用户数据暂存目录保留: " + file3);
+                return;
+            }
+        }
+        if (!file.exists() && !file.mkdirs()) {
+            Log.w(TAG, "恢复用户数据失败：无法创建 " + file);
+            return;
+        }
+        if (file3.renameTo(file4)) {
+            Log.i(TAG, "已恢复用户数据: " + file4.getAbsolutePath());
+        } else {
+            Log.w(TAG, "恢复用户数据失败，暂存目录保留: " + file3);
+        }
     }
 
     /** 后台线程删除（不阻塞解压流程）。 */
-    private static void scheduleDelete(final File f) {
-        Thread t = new Thread(() -> {
-            deleteQuietly(f);
-            Log.i(TAG, "后台删除完成: " + f.getAbsolutePath() + " exists=" + f.exists());
-        }, "rootfs-cleanup");
-        t.setDaemon(true);
-        t.start();
-    }
-
-
-    // ── 补丁 / 覆盖层 ──────────────────────────────────────────────────
-
-    /**
-     * 应用修复补丁：
-     * 1) 内置覆盖层 assets/overlay（随 APK 分发，离线可用）
-     * 2) 可选的局域网补丁 http://&lt;PC&gt;:8099/patch.tar.gz（后台线程，失败静默跳过）
-     */
-    public static void applyPatches(Context ctx, Logger log) {
-        final File rootfs = new File(ctx.getFilesDir(), "rootfs");
-        if (!rootfs.isDirectory()) return;
-        try {
-            int n = copyAssetTree(ctx, "overlay", rootfs, log);
-            if (n > 0 && log != null) log.log("[patch] 内置覆盖层写入 " + n + " 个文件");
-        } catch (Exception e) {
-            Log.w(TAG, "bundled overlay failed", e);
-            if (log != null) log.log("[patch] 内置覆盖层失败: " + e);
-        }
-        Thread t = new Thread(() -> applyRemotePatch(ctx, rootfs, log), "dsh-patch");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static int copyAssetTree(Context ctx, String assetPath, File dest, Logger log) throws IOException {
-        String[] children;
-        try {
-            children = ctx.getAssets().list(assetPath);
-        } catch (IOException e) {
-            children = null;
-        }
-        if (children == null || children.length == 0) {
-            byte[] data = readAsset(ctx, assetPath);
-            if (data == null) return 0;
-            if (dest.exists() && dest.length() == data.length) return 0;
-            File parent = dest.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) return 0;
-            try (FileOutputStream fo = new FileOutputStream(dest)) {
-                fo.write(data);
+    private static void scheduleDelete(final File file) {
+        Thread thread = new Thread(new Runnable() { // from class: com.dsh.mobile.RuntimeInstaller$$ExternalSyntheticLambda2
+            @Override // java.lang.Runnable
+            public final void run() {
+                RuntimeInstaller.deleteQuietly(file);
+                Log.i(TAG, "后台删除完成: " + file.getAbsolutePath() + " exists=" + file.exists());
             }
-            if (assetPath.endsWith("landlock-run")) dest.setExecutable(true, false);
-            if (log != null) log.log("[patch] 写入 " + assetPath.replace("overlay/", ""));
-            return 1;
-        }
-        int total = 0;
-        for (String name : children) {
-            total += copyAssetTree(ctx, assetPath + "/" + name, new File(dest, name), log);
-        }
-        return total;
+        }, "rootfs-cleanup");
+        thread.setDaemon(true);
+        thread.start();
     }
 
-    private static byte[] readAsset(Context ctx, String path) {
-        try (InputStream in = ctx.getAssets().open(path)) {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return bos.toByteArray();
+    static /* synthetic */ void lambda$extractRootfs$0(Progress progress, long j, String str) {
+        if (progress != null) {
+            progress.onProgress(j, str);
+        }
+    }
+
+    public static void applyPatches(final Context context, final Logger logger) {
+        final File file = new File(context.getFilesDir(), "rootfs");
+        if (file.isDirectory()) {
+            try {
+                int copyAssetTree = copyAssetTree(context, "overlay", file, logger);
+                if (copyAssetTree > 0 && logger != null) {
+                    logger.log("[patch] 内置覆盖层写入 " + copyAssetTree + " 个文件");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "bundled overlay failed", e);
+                if (logger != null) {
+                    logger.log("[patch] 内置覆盖层失败: " + e);
+                }
+            }
+            Thread thread = new Thread(new Runnable() { // from class: com.dsh.mobile.RuntimeInstaller$$ExternalSyntheticLambda0
+                @Override // java.lang.Runnable
+                public final void run() {
+                    RuntimeInstaller.applyRemotePatch(context, file, logger);
+                }
+            }, "dsh-patch");
+            thread.setDaemon(true);
+            thread.start();
+        }
+    }
+
+    private static int copyAssetTree(Context context, String str, File file, Logger logger) throws IOException {
+        String[] strArr;
+        try {
+            strArr = context.getAssets().list(str);
+        } catch (IOException e) {
+            strArr = null;
+        }
+        if (strArr == null || strArr.length == 0) {
+            byte[] readAsset = readAsset(context, str);
+            if (readAsset == null) {
+                return 0;
+            }
+            if (file.exists() && file.length() == readAsset.length) {
+                return 0;
+            }
+            File parentFile = file.getParentFile();
+            if (parentFile != null && !parentFile.exists() && !parentFile.mkdirs()) {
+                return 0;
+            }
+            FileOutputStream fileOutputStream = new FileOutputStream(file);
+            try {
+                fileOutputStream.write(readAsset);
+                fileOutputStream.close();
+                if (str.endsWith("landlock-run")) {
+                    file.setExecutable(true, false);
+                }
+                if (logger != null) {
+                    logger.log("[patch] 写入 " + str.replace("overlay/", ""));
+                }
+                return 1;
+            } catch (Throwable th) {
+                try {
+                    fileOutputStream.close();
+                } catch (Throwable th2) {
+                    th.addSuppressed(th2);
+                }
+                throw th;
+            }
+        }
+        int i = 0;
+        for (String str2 : strArr) {
+            i += copyAssetTree(context, str + "/" + str2, new File(file, str2), logger);
+        }
+        return i;
+    }
+
+    private static byte[] readAsset(Context context, String str) {
+        try {
+            InputStream open = context.getAssets().open(str);
+            try {
+                ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+                byte[] bArr = new byte[65536];
+                while (true) {
+                    int read = open.read(bArr);
+                    if (read <= 0) {
+                        break;
+                    }
+                    byteArrayOutputStream.write(bArr, 0, read);
+                }
+                byte[] byteArray = byteArrayOutputStream.toByteArray();
+                if (open != null) {
+                    open.close();
+                }
+                return byteArray;
+            } finally {
+            }
         } catch (IOException e) {
             return null;
         }
     }
 
-    private static void applyRemotePatch(Context ctx, File rootfs, Logger log) {
-        final String url = "http://192.168.1.10:8099/patch.tar.gz";
-        final File tmp = new File(ctx.getCacheDir(), "dsh-patch.tar.gz");
+    /* JADX INFO: Access modifiers changed from: private */
+    public static void applyRemotePatch(Context context, File file, Logger logger) {
+        File file2 = new File(context.getCacheDir(), "dsh-patch.tar.gz");
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(2500);
-            conn.setReadTimeout(8000);
-            conn.setInstanceFollowRedirects(true);
-            if (conn.getResponseCode() != 200) {
-                Log.i(TAG, "remote patch: no patch available (" + conn.getResponseCode() + ")");
+            HttpURLConnection httpURLConnection = (HttpURLConnection) new URL("http://192.168.25.9:8099/patch.tar.gz").openConnection();
+            httpURLConnection.setConnectTimeout(2500);
+            httpURLConnection.setReadTimeout(8000);
+            httpURLConnection.setInstanceFollowRedirects(true);
+            if (httpURLConnection.getResponseCode() != 200) {
+                Log.i(TAG, "remote patch: no patch available (" + httpURLConnection.getResponseCode() + ")");
                 return;
             }
-            long total = 0;
-            try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                 FileOutputStream fo = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    total += n;
-                    if (total > 32L * 1024 * 1024) throw new IOException("patch too large");
-                    fo.write(buf, 0, n);
+            long j = 0;
+            try (InputStream bufferedInputStream = new BufferedInputStream(httpURLConnection.getInputStream());
+                 FileOutputStream fileOutputStream = new FileOutputStream(file2)) {
+                byte[] bArr = new byte[65536];
+                int read;
+                while ((read = bufferedInputStream.read(bArr)) > 0) {
+                    j += read;
+                    if (j > 33554432) {
+                        throw new IOException("patch too large");
+                    }
+                    fileOutputStream.write(bArr, 0, read);
                 }
             }
-            if (log != null) log.log("[patch] 下载局域网补丁 " + total + " B");
-            try (InputStream in = new FileInputStream(tmp)) {
-                long cnt = TarGzExtractor.extract(in, rootfs, null);
-                if (log != null) log.log("[patch] 局域网补丁已应用: " + cnt + " 条目");
+            if (logger != null) {
+                logger.log("[patch] 下载局域网补丁 " + j + " B");
+            }
+            try (InputStream fileInputStream = new FileInputStream(file2)) {
+                long extract = TarGzExtractor.extract(fileInputStream, file, null);
+                if (logger != null) {
+                    logger.log("[patch] 局域网补丁已应用: " + extract + " 条目");
+                }
             }
         } catch (Exception e) {
-            // 局域网不可达很正常，静默跳过
             Log.i(TAG, "remote patch skipped: " + e);
         } finally {
             //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
+            file2.delete();
         }
     }
 
-    public static void deleteQuietly(File f) {
-        if (f == null || !f.exists()) return;
-        try {
-            Path p = f.toPath();
-            if (Files.isSymbolicLink(p)) {
-                Files.deleteIfExists(p);
-                return;
-            }
-        } catch (Exception ignored) {
+    public static void deleteQuietly(File file) {
+        File[] listFiles;
+        if (file == null || !file.exists()) {
+            return;
         }
         try {
-            if (f.isDirectory()) {
-                File[] kids = f.listFiles();
-                if (kids != null) for (File k : kids) deleteQuietly(k);
+            Path path = file.toPath();
+            if (Files.isSymbolicLink(path)) {
+                Files.deleteIfExists(path);
+                return;
             }
-            Files.deleteIfExists(f.toPath());
         } catch (Exception e) {
-            Log.w(TAG, "delete failed: " + f + " (" + e.getMessage() + ")");
+        }
+        try {
+            if (file.isDirectory() && (listFiles = file.listFiles()) != null) {
+                for (File file2 : listFiles) {
+                    deleteQuietly(file2);
+                }
+            }
+            Files.deleteIfExists(file.toPath());
+        } catch (Exception e2) {
+            Log.w(TAG, "delete failed: " + file + " (" + e2.getMessage() + ")");
         }
     }
 }

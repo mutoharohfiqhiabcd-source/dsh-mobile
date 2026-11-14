@@ -2,6 +2,9 @@
 
 以下步骤在 Windows + PowerShell 5.1 上验证过；Linux/macOS 也可以，只需把 `build-apk.ps1` 里的命令逐条照抄成 shell（逻辑完全一样）。
 
+> **5.0 起运行时来源变了**：改用 npm 官方 linux-arm64 部署，安装包 894 MB → 299.6 MB。 
+> 5.0 的构建步骤见 [BUILD-V5.md](BUILD-V5.md)；本文件是 4.x 的完整流水线，工具链与打包部分仍然通用。 
+
 ## 0. 工具链
 
 需要（不必装 Android Studio / Gradle）：

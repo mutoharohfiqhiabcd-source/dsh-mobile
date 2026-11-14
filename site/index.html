@@ -229,22 +229,23 @@
           也不用导入 rootfs 或粘贴 token。
         </p>
         <div class="cta" id="download">
-          <a class="btn btn-primary" href="https://github.com/mutoharohfiqabcd-source/dsh-mobile/releases/latest/download/DSH-Mobile-v4.4-arm64.apk">
-            ⬇ 下载 APK（893 MB）
+          <a class="btn btn-primary" href="https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/download/v5.0/DSH-Mobile-v5.0-arm64.apk">
+            ⬇ 下载 APK（约 300 MB）
           </a>
-          <a class="btn btn-ghost" href="https://github.com/mutoharohfiqabcd-source/dsh-mobile/releases/latest" target="_blank" rel="noreferrer">
-            查看所有版本
+          <a class="btn btn-ghost" href="#faq">
+            常见问题 →
           </a>
         </div>
         <div class="meta">
-          <span>版本 <b>4.4</b></span>
+          <span>版本 <b>5.0</b></span>
+          <span>内置 DSH <b>0.2.2-rc.1</b></span>
           <span>架构 <b>arm64-v8a</b></span>
           <span>系统 <b>Android 8.0+</b></span>
-          <span>空间 <b>约 4 GB</b></span>
+          <span>空间 <b>约 2 GB</b></span>
           <span>许可 <b>MIT</b></span>
         </div>
         <div class="meta" style="margin-top:10px;color:var(--accent-2)">
-          <span>v4.4：修复 Android 16 上 rootfs 解压失败（不再依赖目录 rename），解压中断可自动恢复</span>
+          <span>v5.0：升级内置 DSH 到 0.2.2-rc.1 · 默认「完全文件访问」权限 · 支持选择手机文件上传 / 下载保存到「下载」目录</span>
         </div>
       </div>
       <div class="phone">
@@ -327,6 +328,11 @@
           <p>内置 ES2023/2024 polyfill（Promise.withResolvers 等），老内核也能跑前端。</p>
         </div>
         <div class="card">
+          <div class="ico">📂</div>
+          <h3>文件全权访问</h3>
+          <p>默认「完全文件访问」权限：DSH 可直接读写手机内部存储（<code>/sdcard</code>）；聊天里可选手机文件上传，生成的文件保存到「下载」目录。</p>
+        </div>
+        <div class="card">
           <div class="ico">🩺</div>
           <h3>自带诊断</h3>
           <p>悬浮「⋯」随时看日志：网页 console、JS 异常、WebSocket 生命周期全可见。</p>
@@ -341,13 +347,13 @@
       <div class="eyebrow">工作原理</div>
       <h2>为什么套一层 Debian</h2>
       <p class="sub">官方 DSH 支持 Linux arm64 + glibc，但 Android 用的是 Bionic libc —— 所以套一层 Debian，把手机伪装成官方支持的平台。</p>
-      <div class="flow">APK（assets 内塞着 Debian rootfs + Node.js 24 + DSH 源码）
- │  首次启动：解压到 App 私有目录（约 3 GB）
+      <div class="flow">APK（assets 内塞着 Debian rootfs + Node.js 24 + DSH 0.2.2-rc.1）
+ │  首次启动 / 升级：解压到 App 私有目录（约 1.1 GB）
  ▼
 proot（用户态 chroot / ptrace，无需 root、无需内核模块）
  │
  ▼
-Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH web server (127.0.0.1:3080)
+Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.1:3080)
                                                   │
                                                   ▼
                                      App 内置 WebView 直接打开</div>
@@ -360,14 +366,14 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH web server (127.0.0.1:3080
       <div>
         <div class="eyebrow">上手</div>
         <h2>三步开始使用</h2>
-        <p class="sub">首次启动需要解压约 3 GB 的运行时，之后每次点图标几秒进入。</p>
+        <p class="sub">首次启动需要解压约 1.1 GB 的运行时，之后每次点图标几秒进入。</p>
         <ol class="steps">
-          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 893 MB）。</li>
-          <li><b>首次启动</b>：授予存储权限 → 自动解压 rootfs，约 8–15 分钟（保持前台）。</li>
+          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 300 MB）。从 4.7 / 4.8 升级可直接覆盖安装，聊天记录会保留。</li>
+          <li><b>首次启动 / 升级</b>：授予存储权限 → 自动解压 rootfs，约 3–8 分钟（保持前台）。</li>
           <li><b>开始使用</b>：自动进入 DSH 界面；首次需自行登录 / 配置模型，之后切后台也会保持运行。</li>
         </ol>
         <div style="height:18px"></div>
-        <a class="btn btn-primary btn-sm" href="https://github.com/mutoharohfiqabcd-source/dsh-mobile/releases/latest">前往下载 →</a>
+        <a class="btn btn-primary btn-sm" href="#download">前往下载 →</a>
       </div>
     </div>
   </section>
@@ -394,13 +400,18 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH web server (127.0.0.1:3080
       <p class="sub"></p>
 
       <details>
-        <summary>为什么安装包这么大（893 MB）？</summary>
-        <p>里面是完整的 Debian 12 用户空间 + Node.js 24 + DSH 及其依赖。Android 的 libc 与官方 Linux 运行时二进制不兼容，必须自带一整套 glibc 环境。</p>
+        <summary>为什么安装包这么大（约 300 MB）？</summary>
+        <p>里面是完整的 Debian 12 用户空间 + Node.js 24 + DSH 0.2.2-rc.1 及其全部依赖。Android 的 libc 与官方 Linux 运行时二进制不兼容，必须自带一整套 glibc 环境；5.0 去掉了旧版打包进去的源码树与 pnpm 缓存，体积比 4.x（893 MB）小了三分之二。</p>
+      </details>
+
+      <details>
+        <summary>DSH 能读写我手机上的文件吗？</summary>
+        <p>能。5.0 默认给内置 Agent <b>「完全文件访问」</b>权限：proot 里的 <code>/sdcard</code> 就是手机内部存储，DSH 可直接读写；聊天框的回形针可以选择手机文件上传，DSH 生成的文件会保存到系统「下载」目录。想收回权限时，在会话里输入 <code>/permission workspace-write</code>。</p>
       </details>
 
       <details>
         <summary>我的手机能装吗？</summary>
-        <p>需要 arm64（绝大多数 2019 年后的安卓机）、Android 8.0+、约 4 GB 空闲存储。x86 模拟器不支持。</p>
+        <p>需要 arm64（绝大多数 2019 年后的安卓机）、Android 8.0+、约 2 GB 空闲存储。x86 模拟器不支持。</p>
       </details>
 
       <details>
@@ -420,7 +431,7 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH web server (127.0.0.1:3080
 
       <details>
         <summary>开源吗？能自己构建吗？</summary>
-        <p>MIT 许可。源码、构建脚本、rootfs 制作脚本和 15 条踩坑记录都在 <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile" target="_blank" rel="noreferrer">GitHub 仓库</a> 里。</p>
+        <p>MIT 许可。构建脚本、rootfs 制作流程和踩坑记录都在 <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">Gitee 仓库</a> 里。</p>
       </details>
     </div>
   </section>
@@ -430,8 +441,8 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH web server (127.0.0.1:3080
   <div class="wrap row">
     <div><b>DSH Mobile</b> · MIT License · 与 DeepSeek 官方无关，仅供学习研究</div>
     <div>
-      <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile" target="_blank" rel="noreferrer">GitHub</a> ·
-      <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile/releases" target="_blank" rel="noreferrer">Releases</a> ·
+      <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">Gitee 仓库</a> ·
+      <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">下载页</a> ·
       <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noreferrer">DeepSeek Harness</a>
     </div>
   </div>

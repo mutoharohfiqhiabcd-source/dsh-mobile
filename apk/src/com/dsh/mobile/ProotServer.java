@@ -2,141 +2,172 @@ package com.dsh.mobile;
 
 import android.content.Context;
 import android.util.Log;
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 用内置 proot 启动 Debian rootfs 里的 DSH。
- * 从子进程输出里捕获 "dsh web: http://127.0.0.1:3080/?token=..." 地址。
- */
+/* loaded from: D:\1231\dsh-mobile\recover\classes.dex */
 public final class ProotServer {
-
     private static final String TAG = "DshProot";
-    private static final Pattern TOKEN_URL =
-            Pattern.compile("http://127\\.0\\.0\\.1:3080/\\?token=[A-Za-z0-9_-]+");
-
-    public interface Listener {
-        void onLog(String line);
-        void onReady(String tokenUrl);
-        void onExit(int code);
-    }
-
+    private static final Pattern TOKEN_URL = Pattern.compile("http://127\\.0\\.0\\.1:3080/\\?token=[A-Za-z0-9_-]+");
     private Process proc;
     private volatile boolean stopped;
 
+    public interface Listener {
+        void onExit(int i);
+
+        void onLog(String str);
+
+        void onReady(String str);
+    }
+
     public boolean isRunning() {
-        return proc != null && proc.isAlive();
+        Process process = this.proc;
+        return process != null && process.isAlive();
     }
 
-    public void start(Context ctx, Listener listener) throws IOException {
-        File files = ctx.getFilesDir();
-        File runtime = new File(files, "runtime");
-        File rootfs = new File(files, "rootfs");
-        File tmp = new File(files, "tmp");
-        //noinspection ResultOfMethodCallIgnored
-        tmp.mkdirs();
-
-        File proot = new File(runtime, "proot");
-        File loader = new File(runtime, "loader");
-        if (!proot.exists()) throw new IOException("proot 不存在: " + proot);
-        if (!loader.exists()) throw new IOException("proot loader 不存在: " + loader);
-
-        List<String> cmd = new ArrayList<>();
-        cmd.add(proot.getAbsolutePath());
-        // Android 上硬链接（link）经常被拒绝（EACCES），proot 必须用 link2symlink 模拟，
-        // 否则 DSH 的会话持久化（fs.link 原子发布）会失败。Termux 的 proot-distro 同样默认启用。
-        cmd.add("--link2symlink");
-        cmd.add("-r");
-        cmd.add(rootfs.getAbsolutePath());
-        cmd.add("-b");
-        cmd.add("/dev");
-        cmd.add("-b");
-        cmd.add("/proc");
-        cmd.add("-b");
-        cmd.add("/sys");
-        cmd.add("-b");
-        cmd.add("/sdcard");
-        cmd.add("-b");
-        cmd.add("/storage");
-        cmd.add("-w");
-        cmd.add("/root");
-        cmd.add("/usr/bin/env");
-        cmd.add("-i");
-        cmd.add("HOME=/root");
-        cmd.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-        cmd.add("TERM=xterm-256color");
-        cmd.add("LANG=C.UTF-8");
-        cmd.add("/bin/bash");
-        cmd.add("/root/start-dsh.sh");
-
-        ProcessBuilder pb = new ProcessBuilder(cmd);
-        Map<String, String> env = pb.environment();
-        env.put("LD_LIBRARY_PATH", runtime.getAbsolutePath());
-        // proot 执行 guest ELF 需要 loader；默认路径编译在 proot 内部（指向 Termux 目录），必须显式指定
-        env.put("PROOT_LOADER", loader.getAbsolutePath());
-        env.put("PROOT_LOADER_32", new File(runtime, "loader32").getAbsolutePath());
-        env.put("PROOT_TMP_DIR", tmp.getAbsolutePath());
-        env.put("PROOT_NO_SECCOMP", "1");
-        pb.directory(rootfs);
-        pb.redirectErrorStream(false);
-
-        Log.i(TAG, "exec: " + cmd.size() + " args, proot=" + proot);
-        proc = pb.start();
-
-        Thread outThread = new Thread(() -> pump(proc.getInputStream(), listener, "out"), "proot-out");
-        Thread errThread = new Thread(() -> pump(proc.getErrorStream(), listener, "err"), "proot-err");
-        outThread.setDaemon(true);
-        errThread.setDaemon(true);
-        outThread.start();
-        errThread.start();
-
-        Thread waiter = new Thread(() -> {
-            int code;
-            try {
-                code = proc.waitFor();
-            } catch (InterruptedException e) {
-                return;
+    public void start(Context context, final Listener listener) throws IOException {
+        File filesDir = context.getFilesDir();
+        File file = new File(filesDir, "runtime");
+        File file2 = new File(filesDir, "rootfs");
+        File file3 = new File(filesDir, "tmp");
+        file3.mkdirs();
+        File file4 = new File(file, "proot");
+        File file5 = new File(file, "loader");
+        if (!file4.exists()) {
+            throw new IOException("proot 不存在: " + file4);
+        }
+        if (!file5.exists()) {
+            throw new IOException("proot loader 不存在: " + file5);
+        }
+        ArrayList arrayList = new ArrayList();
+        arrayList.add(file4.getAbsolutePath());
+        arrayList.add("--link2symlink");
+        arrayList.add("-r");
+        arrayList.add(file2.getAbsolutePath());
+        arrayList.add("-b");
+        arrayList.add("/dev");
+        arrayList.add("-b");
+        arrayList.add("/proc");
+        arrayList.add("-b");
+        arrayList.add("/sys");
+        arrayList.add("-b");
+        arrayList.add("/sdcard");
+        arrayList.add("-b");
+        arrayList.add("/storage");
+        arrayList.add("-w");
+        arrayList.add("/root");
+        arrayList.add("/usr/bin/env");
+        arrayList.add("-i");
+        arrayList.add("HOME=/root");
+        arrayList.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        arrayList.add("TERM=xterm-256color");
+        arrayList.add("LANG=C.UTF-8");
+        arrayList.add("/bin/bash");
+        arrayList.add("/root/start-dsh.sh");
+        ProcessBuilder processBuilder = new ProcessBuilder(arrayList);
+        Map<String, String> environment = processBuilder.environment();
+        environment.put("LD_LIBRARY_PATH", file.getAbsolutePath());
+        environment.put("PROOT_LOADER", file5.getAbsolutePath());
+        environment.put("PROOT_LOADER_32", new File(file, "loader32").getAbsolutePath());
+        environment.put("PROOT_TMP_DIR", file3.getAbsolutePath());
+        environment.put("PROOT_NO_SECCOMP", "1");
+        processBuilder.directory(file2);
+        processBuilder.redirectErrorStream(false);
+        Log.i(TAG, "exec: " + arrayList.size() + " args, proot=" + file4);
+        this.proc = processBuilder.start();
+        Thread thread = new Thread(new Runnable() { // from class: com.dsh.mobile.ProotServer$$ExternalSyntheticLambda0
+            @Override // java.lang.Runnable
+            public final void run() {
+                ProotServer.this.m22lambda$start$0$comdshmobileProotServer(listener);
             }
-            if (!stopped) listener.onExit(code);
+        }, "proot-out");
+        Thread thread2 = new Thread(new Runnable() { // from class: com.dsh.mobile.ProotServer$$ExternalSyntheticLambda1
+            @Override // java.lang.Runnable
+            public final void run() {
+                ProotServer.this.m23lambda$start$1$comdshmobileProotServer(listener);
+            }
+        }, "proot-err");
+        thread.setDaemon(true);
+        thread2.setDaemon(true);
+        thread.start();
+        thread2.start();
+        Thread thread3 = new Thread(new Runnable() { // from class: com.dsh.mobile.ProotServer$$ExternalSyntheticLambda2
+            @Override // java.lang.Runnable
+            public final void run() {
+                ProotServer.this.m24lambda$start$2$comdshmobileProotServer(listener);
+            }
         }, "proot-wait");
-        waiter.setDaemon(true);
-        waiter.start();
+        thread3.setDaemon(true);
+        thread3.start();
     }
 
-    private void pump(java.io.InputStream stream, Listener listener, String tag) {
-        try (BufferedReader r = new BufferedReader(
-                new InputStreamReader(stream, Charset.forName("UTF-8")), 8192)) {
-            String line;
-            while ((line = r.readLine()) != null) {
-                if (stopped) break;
-                listener.onLog("[" + tag + "] " + line);
-                Matcher m = TOKEN_URL.matcher(line);
-                if (m.find()) listener.onReady(m.group());
+    /* renamed from: lambda$start$0$com-dsh-mobile-ProotServer, reason: not valid java name */
+    /* synthetic */ void m22lambda$start$0$comdshmobileProotServer(Listener listener) {
+        pump(this.proc.getInputStream(), listener, "out");
+    }
+
+    /* renamed from: lambda$start$1$com-dsh-mobile-ProotServer, reason: not valid java name */
+    /* synthetic */ void m23lambda$start$1$comdshmobileProotServer(Listener listener) {
+        pump(this.proc.getErrorStream(), listener, "err");
+    }
+
+    /* renamed from: lambda$start$2$com-dsh-mobile-ProotServer, reason: not valid java name */
+    /* synthetic */ void m24lambda$start$2$comdshmobileProotServer(Listener listener) {
+        try {
+            int waitFor = this.proc.waitFor();
+            if (!this.stopped) {
+                listener.onExit(waitFor);
             }
+        } catch (InterruptedException e) {
+        }
+    }
+
+    private void pump(InputStream inputStream, Listener listener, String str) {
+        try {
+            BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, Charset.forName("UTF-8")), 8192);
+            while (true) {
+                try {
+                    String readLine = bufferedReader.readLine();
+                    if (readLine == null || this.stopped) {
+                        break;
+                    }
+                    listener.onLog("[" + str + "] " + readLine);
+                    Matcher matcher = TOKEN_URL.matcher(readLine);
+                    if (matcher.find()) {
+                        listener.onReady(matcher.group());
+                    }
+                } finally {
+                }
+            }
+            bufferedReader.close();
         } catch (IOException e) {
-            if (!stopped) listener.onLog("[err] 读取输出失败: " + e.getMessage());
+            if (!this.stopped) {
+                listener.onLog("[err] 读取输出失败: " + e.getMessage());
+            }
         }
     }
 
     public void stop() {
-        stopped = true;
-        if (proc != null) {
+        this.stopped = true;
+        Process process = this.proc;
+        if (process != null) {
             try {
-                proc.destroy();
-                Thread.sleep(200);
-                if (proc.isAlive()) proc.destroyForcibly();
-            } catch (Exception ignored) {
+                process.destroy();
+                Thread.sleep(200L);
+                if (this.proc.isAlive()) {
+                    this.proc.destroyForcibly();
+                }
+            } catch (Exception e) {
             }
-            proc = null;
+            this.proc = null;
         }
     }
 }

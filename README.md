@@ -56,7 +56,7 @@ APK（assets 里塞着 Debian rootfs + Node 24 + DSH 的 npm 部署）
 
 ## 下载
 
-**[Releases](https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/latest)** 页面里的 `DSH-Mobile-5.0-arm64.apk`。
+**[Releases](https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/latest)** 页面里的 `DSH-Mobile-v5.0-arm64.apk`。
 
 - GitHub Release 是本仓库的正式发布渠道；
 - 国内镜像下载页：[gitee.com/dsh-mobile/dsh-mobile](https://gitee.com/dsh-mobile/dsh-mobile)；

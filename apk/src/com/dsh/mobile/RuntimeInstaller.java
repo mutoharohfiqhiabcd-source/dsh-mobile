@@ -1,6 +1,8 @@
 package com.dsh.mobile;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
 import com.dsh.mobile.RuntimeInstaller;
@@ -22,9 +24,11 @@ public final class RuntimeInstaller {
     public static final String ASSET_ROOTFS = "rootfs.tar.gz";
     /** 解压进行中标记：存在则表示上次解压未完成，启动时应清理重来。 */
     public static final String MARK_IN_PROGRESS = ".dsh-extract-in-progress";
-    /** 内置 DSH（Harness）版本：rootfs 里的标记文件必须与之一致，否则视为旧运行时并重新解压。 */
+    /** 内置 DSH（Harness）版本：只用于自检显示；是否重新解压改由「手机版本标记」决定。 */
     public static final String HARNESS_VERSION = "0.2.2-rc.1";
     public static final String MARK_HARNESS = "opt/dsh/.dsh-mobile-harness";
+    /** 手机版本标记：解压成功时写入 rootfs 根目录，内容=当前 App「versionName (versionCode)」。 */
+    public static final String MARK_MOBILE = ".dsh-mobile-version";
     /** 重建 rootfs 时暂存用户数据（/root/.dsh-phone：聊天记录 / 登录凭据 / 设置）的目录名。 */
     private static final String PRESERVED_HOME = "dsh-home-preserved";
     private static final String[] BINARIES = {"proot", "loader", "loader32", "libtalloc.so.2", "libandroid-shmem.so"};
@@ -128,34 +132,170 @@ public final class RuntimeInstaller {
         }
     }
 
-    public static boolean rootfsReady(File file) {
-        File file2 = new File(file, "rootfs");
-        if (new File(file2, MARK_IN_PROGRESS).exists()) {
+    /** 当前手机 App 的 versionName（自检用，不是 DSH 版本）。 */
+    public static String mobileVersionName(Context context) {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            return info.versionName == null ? "unknown" : info.versionName;
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    /** 当前手机 App 版本全量标识：versionName (versionCode)。 */
+    public static String mobileVersion(Context context) {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            String name = info.versionName == null ? "unknown" : info.versionName;
+            long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return name + " (" + code + ")";
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    /** 读取一个标记文件（不存在/读失败返回 null）。 */
+    public static String readMarker(File file) {
+        try {
+            if (!file.isFile()) {
+                return null;
+            }
+            String text = new String(Files.readAllBytes(file.toPath()), "UTF-8").trim();
+            return text.isEmpty() ? null : text;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeMarkerQuietly(File file, String text) {
+        try {
+            File parent = file.getAbsoluteFile().getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                Log.w(TAG, "创建标记目录失败: " + parent);
+            }
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(text.getBytes("UTF-8"));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "写标记失败: " + file + " (" + e + ")");
+        }
+    }
+
+    /** rootfs 里记录的手机版本（缺失返回 null）。 */
+    public static String runtimeMobileVersion(Context context) {
+        return readMarker(new File(new File(context.getFilesDir(), "rootfs"), MARK_MOBILE));
+    }
+
+    /** rootfs 里记录的 DSH harness 版本（缺失返回 null）。 */
+    public static String runtimeHarnessVersion(Context context) {
+        return readMarker(new File(new File(context.getFilesDir(), "rootfs"), MARK_HARNESS));
+    }
+
+    public static String emptyToDash(String value) {
+        return value == null ? "缺失" : value;
+    }
+
+    /**
+     * 运行时就绪判断（自检核心）：rootfs 完整，且由**当前手机版本**解压。
+     * 判据用手机版本而不是 DSH 版本：装同一版本 App 重启时直接复用，不再重新解压。
+     */
+    public static boolean rootfsReady(Context context) {
+        File filesDir = context.getFilesDir();
+        File rootfs = new File(filesDir, "rootfs");
+        if (new File(rootfs, MARK_IN_PROGRESS).exists()) {
+            Log.w(TAG, "上次解压未完成（存在进行中标记），判为未就绪");
             return false;
         }
-        if (!new File(file, "rootfs/etc/debian_version").exists()) {
+        if (!new File(rootfs, "etc/debian_version").exists()) {
             return false;
         }
-        if (!new File(file, "rootfs/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()) {
+        if (!new File(rootfs, "opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()) {
             Log.w(TAG, "rootfs 存在但缺少 @deepseek-ai/dsh，判定为旧版损坏 rootfs");
             return false;
         }
-        File harness = new File(file, MARK_HARNESS);
-        if (!harness.isFile()) {
-            Log.w(TAG, "rootfs 缺少 harness 版本标记，判定为旧版运行时（需要重新解压）");
-            return false;
-        }
-        try {
-            String bundled = new String(Files.readAllBytes(harness.toPath()), "UTF-8").trim();
-            if (!HARNESS_VERSION.equals(bundled)) {
-                Log.w(TAG, "rootfs harness=" + bundled + "，内置 harness=" + HARNESS_VERSION + "，需要重新解压");
-                return false;
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "读取 harness 版本标记失败: " + e);
+        String current = mobileVersion(context);
+        String recorded = readMarker(new File(rootfs, MARK_MOBILE));
+        if (!current.equals(recorded)) {
+            Log.w(TAG, "运行时手机版本标记=" + recorded + "，当前手机版本=" + current + "，需要重新解压内置 rootfs");
             return false;
         }
         return true;
+    }
+
+    /**
+     * 免解压采纳：5.1 的 rootfs 资产与 5.0 完全相同，所以 5.0 解出来的 runtime
+     * 可以直接标记成当前手机版本，避免升级后第一次启动白等 3-8 分钟重新解压。
+     * 只采纳「内置 DSH 版本一致」的旧 runtime，DSH 升级时仍会正常重新解压。
+     */
+    public static boolean adoptLegacyRuntimeIfPossible(Context context) {
+        File filesDir = context.getFilesDir();
+        File rootfs = new File(filesDir, "rootfs");
+        if (readMarker(new File(rootfs, MARK_MOBILE)) != null) {
+            return false;
+        }
+        if (new File(rootfs, MARK_IN_PROGRESS).exists()) {
+            return false;
+        }
+        if (!new File(rootfs, "etc/debian_version").exists()) {
+            return false;
+        }
+        if (!new File(rootfs, "opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()) {
+            return false;
+        }
+        if (!HARNESS_VERSION.equals(readMarker(new File(rootfs, MARK_HARNESS)))) {
+            return false;
+        }
+        writeMarkerQuietly(new File(rootfs, MARK_MOBILE), mobileVersion(context));
+        Log.i(TAG, "免解压采纳旧 runtime，补写手机版本标记: " + mobileVersion(context));
+        return true;
+    }
+
+    /** 版本自检文本（控制台「版本自检」显示）。 */
+    public static String describeRuntime(Context context) {
+        File filesDir = context.getFilesDir();
+        File rootfs = new File(filesDir, "rootfs");
+        StringBuilder sb = new StringBuilder();
+        sb.append("手机版本: ").append(mobileVersion(context)).append('\n');
+        sb.append("运行时标记: ").append(emptyToDash(runtimeMobileVersion(context))).append('\n');
+        sb.append("内置 DSH: ").append(HARNESS_VERSION).append('\n');
+        sb.append("rootfs 里的 DSH: ").append(emptyToDash(runtimeHarnessVersion(context))).append('\n');
+        sb.append("rootfs 就绪: ").append(rootfsReady(context) ? "是 ✅（同版本重启不会重新解压）" : "否 ❌（下次启动会重新解压）").append('\n');
+        sb.append("解压未完成: ").append(new File(rootfs, MARK_IN_PROGRESS).exists() ? "是" : "否").append('\n');
+        sb.append("用户数据暂存: ").append(new File(filesDir, PRESERVED_HOME).isDirectory() ? "有（启动时自动搬回）" : "无").append('\n');
+        if (new File(filesDir, PRESERVED_HOME + "-old").isDirectory()) {
+            sb.append("旧暂存备份: ").append(new File(filesDir, PRESERVED_HOME + "-old").getName()).append('\n');
+        }
+        sb.append("存储可用: ").append((filesDir.getUsableSpace() / 1024) / 1024).append(" MB");
+        return sb.toString();
+    }
+
+    /** 清理上次解压留下的 rootfs.old-* 目录（老 bug 每次重解压可能留下一堆）。 */
+    public static void cleanupStaleRuntimeDirs(Context context) {
+        File filesDir = context.getFilesDir();
+        File[] list = filesDir.listFiles();
+        if (list == null) {
+            return;
+        }
+        for (File child : list) {
+            if (child.getName().startsWith("rootfs.old-")) {
+                Log.i(TAG, "清理上次解压残留: " + child.getAbsolutePath());
+                deleteQuietly(child);
+            }
+        }
+    }
+
+    /** 启动兜底：上次解压/恢复中断留下的暂存 DSH_HOME，先搬回再启动。 */
+    public static boolean recoverPreservedHome(Context context) {
+        File filesDir = context.getFilesDir();
+        File rootfs = new File(filesDir, "rootfs");
+        File preserved = new File(filesDir, PRESERVED_HOME);
+        if (!preserved.isDirectory() || !rootfs.isDirectory()) {
+            return false;
+        }
+        restorePreservedHome(new File(rootfs, "root"), filesDir);
+        boolean ok = !preserved.exists();
+        Log.i(TAG, "启动兜底迁移用户数据: " + (ok ? "成功" : "仍失败，暂存目录保留以便下次重试"));
+        return ok;
     }
 
     /** 上次解压是否被中断（存在进行中标记）。 */
@@ -163,7 +303,7 @@ public final class RuntimeInstaller {
         return new File(new File(file, "rootfs"), MARK_IN_PROGRESS).exists();
     }
 
-    public static long extractRootfs(InputStream inputStream, File file, final Progress progress) throws IOException {
+    public static long extractRootfs(Context context, InputStream inputStream, File file, final Progress progress) throws IOException {
         File parentFile = file.getAbsoluteFile().getParentFile();
         if (parentFile == null) {
             throw new IOException("目标目录无父目录: " + file);
@@ -177,13 +317,23 @@ public final class RuntimeInstaller {
         }
         // 0) 暂存用户数据（DSH_HOME：聊天记录 / 登录凭据 / 设置），重建 rootfs 后原样搬回
         File preservedHome = new File(parentFile, PRESERVED_HOME);
+        File staleHome = new File(parentFile, PRESERVED_HOME + "-old");
         File previousHome = new File(file, "root/.dsh-phone");
-        if (!preservedHome.exists() && previousHome.isDirectory()) {
-            if (previousHome.renameTo(preservedHome)) {
-                Log.i(TAG, "已暂存用户数据: " + preservedHome.getAbsolutePath());
-            } else {
-                Log.w(TAG, "用户数据暂存失败（继续重建，聊天记录会丢失）: " + previousHome);
+        if (previousHome.isDirectory()) {
+            if (preservedHome.exists()) {
+                // 上次迁移没搬回去：先把更旧的一份挪到 -old，保住当前数据
+                deleteQuietly(staleHome);
+                if (!preservedHome.renameTo(staleHome)) {
+                    throw new IOException("用户数据暂存目录无法挪动，已中止解压以免丢数据: " + preservedHome);
+                }
+                Log.w(TAG, "发现上次未恢复的用户数据，已挪到 " + staleHome.getAbsolutePath());
             }
+            if (!previousHome.renameTo(preservedHome)) {
+                throw new IOException("用户数据暂存失败，已中止解压以免聊天记录丢失: " + previousHome);
+            }
+            Log.i(TAG, "已暂存用户数据: " + preservedHome.getAbsolutePath());
+        } else if (preservedHome.isDirectory()) {
+            Log.i(TAG, "沿用上次暂存的用户数据: " + preservedHome.getAbsolutePath());
         }
         // 1) 清理旧目录：优先 rename 成 .old-<ts>（rename 不关心目录内容/权限，比递归删除可靠），删除交给后台线程
         if (file.exists()) {
@@ -223,8 +373,11 @@ public final class RuntimeInstaller {
             throw th;
         }
         deleteQuietly(file4);
+        // 4) 写入手机版本标记：下次同一版本启动直接复用，不再重新解压
+        String mobile = mobileVersion(context);
+        writeMarkerQuietly(new File(file, MARK_MOBILE), mobile);
         restorePreservedHome(new File(file, "root"), parentFile);
-        Log.i(TAG, "rootfs 解压完成: " + extract + " 条目（harness " + HARNESS_VERSION + "）");
+        Log.i(TAG, "rootfs 解压完成: " + extract + " 条目（手机版本 " + mobile + "，内置 DSH " + HARNESS_VERSION + "）");
         return extract;
     }
 

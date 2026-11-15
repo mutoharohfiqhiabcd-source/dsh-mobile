@@ -91,6 +91,10 @@ exec node /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js \
 
 ## 5. 自检
 
-- 冷启动日志应出现：`rootfs 解压完成: <条目数> 条目（harness 0.2.2-rc.1）`；
+- 冷启动日志应出现手机版本 + 内置 DSH 版本：`DSH Mobile 5.1 (23) 启动（内置 DSH 0.2.2-rc.1…）`；
+- 首次解压日志：`rootfs 解压完成: <条目数> 条目（手机版本 5.1 (23)，内置 DSH 0.2.2-rc.1）`；
 - 解压耗时（PC 上 78 秒 / 手机 3–8 分钟属正常）；
-- 覆盖安装同一签名的旧版本时，`DSH_HOME`（`/root/.dsh-phone`）要迁移成功，聊天记录不丢。
+- **同一版本再次启动不应重新解压**（日志直接 start DSH）；只有 App 版本变了（运行时标记 `.dsh-mobile-version` 与当前 `versionName (versionCode)` 不一致）才会重解压；
+- 覆盖安装同一签名的旧版本时，`DSH_HOME`（`/root/.dsh-phone`）要迁移成功，聊天记录不丢；
+- 5.0 → 5.1 这种「rootfs 资产没变、只改了 App」的升级会走「免解压采纳」：首次启动直接补写手机版本标记；
+- 手机端自检入口：DSH 界面右上角「⋯」→「版本自检 / 检查更新」，可看手机版本 / 运行时标记 / rootfs 就绪状态，并能联网检查最新发布版本。

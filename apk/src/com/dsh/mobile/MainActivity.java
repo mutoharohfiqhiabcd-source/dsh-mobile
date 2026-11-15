@@ -45,6 +45,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import org.json.JSONObject;
 
 /* loaded from: D:\1231\dsh-mobile\recover\classes.dex */
@@ -53,6 +55,10 @@ public class MainActivity extends Activity {
     private static final int REQ_ROOTFS = 1001;
     private static final int REQ_FILE_CHOOSER = 1003;
     private static final String TAG = "DshMobile";
+    /** 最新发布版本（Gitee，国内可直连）。 */
+    private static final String RELEASE_API = "https://gitee.com/api/v5/repos/dsh-mobile/dsh-mobile/releases/latest";
+    private static final String RELEASE_PAGE = "https://gitee.com/dsh-mobile/dsh-mobile/releases";
+    private boolean versionChecked;
     private static ProotServer sServer;
     private static String sTokenUrl;
     private TextView btnFloat;
@@ -136,7 +142,15 @@ public class MainActivity extends Activity {
             onDshReady(sTokenUrl);
             return;
         }
-        m17lambda$startServer$16$comdshmobileMainActivity("DSH Mobile 5.0 启动（内置 DSH " + RuntimeInstaller.HARNESS_VERSION + "，文件权限：完全访问）");
+        this.title.setText("DSH " + RuntimeInstaller.mobileVersionName(this));
+        m17lambda$startServer$16$comdshmobileMainActivity("DSH Mobile " + RuntimeInstaller.mobileVersion(this)
+                + " 启动（内置 DSH " + RuntimeInstaller.HARNESS_VERSION + "，文件权限：完全访问）");
+        new Thread(new Runnable() {
+            @Override // java.lang.Runnable
+            public void run() {
+                RuntimeInstaller.cleanupStaleRuntimeDirs(MainActivity.this);
+            }
+        }, "stale-cleanup").start();
         m17lambda$startServer$16$comdshmobileMainActivity(RuntimeInstaller.describeEnv(this));
         m17lambda$startServer$16$comdshmobileMainActivity("bundledRootfs=" + RuntimeInstaller.hasBundledRootfs(this));
         // 上次解压被中断（闪退 / 系统杀进程 / 出错）→ 清理残留后重新解压
@@ -149,11 +163,18 @@ public class MainActivity extends Activity {
                 return;
             }
         }
-        if (RuntimeInstaller.rootfsReady(getFilesDir())) {
+        if (runtimeReady()) {
+            if (RuntimeInstaller.recoverPreservedHome(this)) {
+                m17lambda$startServer$16$comdshmobileMainActivity("检测到上次没搬回的用户数据，已恢复到 DSH_HOME");
+            }
             startServer();
         } else if (RuntimeInstaller.hasBundledRootfs(this)) {
             if (new File(getFilesDir(), "rootfs/etc/debian_version").exists()) {
-                m17lambda$startServer$16$comdshmobileMainActivity("检测到旧版运行时（DSH 版本升级），重新解压内置 rootfs（聊天记录会保留）…");
+                String recorded = RuntimeInstaller.runtimeMobileVersion(this);
+                m17lambda$startServer$16$comdshmobileMainActivity(recorded == null
+                        ? "检测到旧版运行时（没有手机版本标记），重新解压内置 rootfs（聊天记录会保留）…"
+                        : "手机版本升级（运行时标记 " + recorded + " → 当前 " + RuntimeInstaller.mobileVersion(this)
+                          + "），重新解压内置 rootfs（聊天记录会保留）…");
             }
             autoImportBundled();
         } else {
@@ -166,7 +187,7 @@ public class MainActivity extends Activity {
         if (this.importing) {
             return;
         }
-        if (RuntimeInstaller.hasBundledRootfs(this) && !RuntimeInstaller.rootfsReady(getFilesDir())) {
+        if (RuntimeInstaller.hasBundledRootfs(this) && !runtimeReady()) {
             m17lambda$startServer$16$comdshmobileMainActivity("重试：重新解压内置 rootfs");
             autoImportBundled();
         } else {
@@ -179,7 +200,8 @@ public class MainActivity extends Activity {
         if (this.importing) {
             return;
         }
-        if (RuntimeInstaller.rootfsReady(getFilesDir())) {
+        if (runtimeReady()) {
+            RuntimeInstaller.recoverPreservedHome(this);
             startServer();
         } else if (RuntimeInstaller.hasBundledRootfs(this)) {
             m17lambda$startServer$16$comdshmobileMainActivity("重试：重新解压内置 rootfs");
@@ -202,6 +224,12 @@ public class MainActivity extends Activity {
     /* renamed from: lambda$onCreate$4$com-dsh-mobile-MainActivity, reason: not valid java name */
     /* synthetic */ void m14lambda$onCreate$4$comdshmobileMainActivity(View view) {
         showDevMenu();
+    }
+
+    /** 运行时是否就绪：按「手机版本」自检（同版本重启不重新解压）。 */
+    private boolean runtimeReady() {
+        RuntimeInstaller.adoptLegacyRuntimeIfPossible(this);
+        return RuntimeInstaller.rootfsReady(this);
     }
 
     private void setupWebView() {
@@ -541,6 +569,10 @@ public class MainActivity extends Activity {
         this.web.setVisibility(0);
         this.btnFloat.setVisibility(0);
         this.web.loadUrl(str);
+        if (!this.versionChecked) {
+            this.versionChecked = true;
+            checkUpdate(true);
+        }
     }
 
     public class Bridge {
@@ -565,7 +597,7 @@ public class MainActivity extends Activity {
     }
 
     private void showDevMenu() {
-        new AlertDialog.Builder(this).setTitle("DSH 控制台").setItems(new String[]{"查看日志", "复制日志", "文件权限与存储状态", "重新申请存储权限", "打开应用设置", "重启 DSH", "重新加载页面", "停止 DSH 并退出"}, new DialogInterface.OnClickListener() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda13
+        new AlertDialog.Builder(this).setTitle("DSH 控制台").setItems(new String[]{"查看日志", "复制日志", "版本自检 / 检查更新", "文件权限与存储状态", "重新申请存储权限", "打开应用设置", "重启 DSH", "重新加载页面", "停止 DSH 并退出"}, new DialogInterface.OnClickListener() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda13
             @Override // android.content.DialogInterface.OnClickListener
             public final void onClick(DialogInterface dialogInterface, int i) {
                 MainActivity.this.m15lambda$showDevMenu$5$comdshmobileMainActivity(dialogInterface, i);
@@ -583,21 +615,24 @@ public class MainActivity extends Activity {
                 copyLogToClipboard();
                 break;
             case 2:
-                showStorageDialog();
+                showVersionDialog();
                 break;
             case 3:
-                requestStoragePermission();
+                showStorageDialog();
                 break;
             case 4:
-                openAppSettings();
+                requestStoragePermission();
                 break;
             case 5:
-                restartServer();
+                openAppSettings();
                 break;
             case 6:
-                this.web.reload();
+                restartServer();
                 break;
             case 7:
+                this.web.reload();
+                break;
+            case 8:
                 stopAndExit();
                 break;
         }
@@ -700,7 +735,7 @@ public class MainActivity extends Activity {
         try {
             m17lambda$startServer$16$comdshmobileMainActivity("开始解压内置 rootfs → " + new File(getFilesDir(), "rootfs"));
             RuntimeInstaller.installBinaries(this);
-            final long extractRootfs = RuntimeInstaller.extractRootfs(RuntimeInstaller.openBundledRootfs(this), new File(getFilesDir(), "rootfs"), new RuntimeInstaller.Progress() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda6
+            final long extractRootfs = RuntimeInstaller.extractRootfs(this, RuntimeInstaller.openBundledRootfs(this), new File(getFilesDir(), "rootfs"), new RuntimeInstaller.Progress() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda6
                 @Override // com.dsh.mobile.RuntimeInstaller.Progress
                 public final void onProgress(long j, String str) {
                     MainActivity.this.m2lambda$autoImportBundled$7$comdshmobileMainActivity(j, str);
@@ -788,7 +823,7 @@ public class MainActivity extends Activity {
             if (openInputStream == null) {
                 throw new IOException("无法打开文件");
             }
-            final long extractRootfs = RuntimeInstaller.extractRootfs(openInputStream, new File(getFilesDir(), "rootfs"), new RuntimeInstaller.Progress() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda1
+            final long extractRootfs = RuntimeInstaller.extractRootfs(this, openInputStream, new File(getFilesDir(), "rootfs"), new RuntimeInstaller.Progress() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda1
                 @Override // com.dsh.mobile.RuntimeInstaller.Progress
                 public final void onProgress(long j, String str) {
                     MainActivity.this.m6lambda$importRootfs$12$comdshmobileMainActivity(j, str);
@@ -981,6 +1016,146 @@ public class MainActivity extends Activity {
     /* synthetic */ void m16lambda$showLogDialog$18$comdshmobileMainActivity(DialogInterface dialogInterface, int i) {
         ((ClipboardManager) getSystemService("clipboard")).setPrimaryClip(ClipData.newPlainText("dsh-log", this.logs.toString()));
         Toast.makeText(this, "已复制到剪贴板", 0).show();
+    }
+
+    /** 版本自检：手机版本 + 运行时状态（不依赖 DSH 版本）。 */
+    private void showVersionDialog() {
+        String message = RuntimeInstaller.describeRuntime(this)
+                + "\n\n最新发布版本需要联网检查；下载/发布页在 " + RELEASE_PAGE;
+        new AlertDialog.Builder(this)
+                .setTitle("版本自检")
+                .setMessage(message)
+                .setPositiveButton("检查更新", new DialogInterface.OnClickListener() {
+                    @Override // android.content.DialogInterface.OnClickListener
+                    public void onClick(DialogInterface dialogInterface, int i) {
+                        checkUpdate(false);
+                    }
+                })
+                .setNeutralButton("打开发布页", new DialogInterface.OnClickListener() {
+                    @Override // android.content.DialogInterface.OnClickListener
+                    public void onClick(DialogInterface dialogInterface, int i) {
+                        openReleasePage();
+                    }
+                })
+                .setNegativeButton("关闭", (DialogInterface.OnClickListener) null)
+                .show();
+    }
+
+    private void openReleasePage() {
+        try {
+            startActivity(new Intent("android.intent.action.VIEW", Uri.parse(RELEASE_PAGE)));
+        } catch (Exception e) {
+            Toast.makeText(this, "打不开浏览器: " + e.getMessage(), 0).show();
+        }
+    }
+
+    /** 联网检查最新发布版本（silent=true 时只在有新版本时弹窗）。 */
+    private void checkUpdate(final boolean silent) {
+        new Thread(new Runnable() {
+            @Override // java.lang.Runnable
+            public void run() {
+                String remoteTag = null;
+                String error = null;
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(RELEASE_API).openConnection();
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestProperty("Accept", "application/json");
+                    conn.setRequestProperty("User-Agent", "DSH-Mobile");
+                    int code = conn.getResponseCode();
+                    if (code == 200) {
+                        InputStream in = conn.getInputStream();
+                        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                        byte[] chunk = new byte[8192];
+                        int read;
+                        while ((read = in.read(chunk)) > 0) {
+                            buffer.write(chunk, 0, read);
+                        }
+                        in.close();
+                        remoteTag = new JSONObject(buffer.toString("UTF-8")).optString("tag_name", null);
+                    } else {
+                        error = "HTTP " + code;
+                    }
+                } catch (Exception e) {
+                    error = e.getClass().getSimpleName() + ": " + e.getMessage();
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+                final String tag = remoteTag;
+                final String failure = error;
+                ui.post(new Runnable() {
+                    @Override // java.lang.Runnable
+                    public void run() {
+                        if (tag == null || tag.isEmpty()) {
+                            m17lambda$startServer$16$comdshmobileMainActivity("[version] 检查更新失败: " + failure);
+                            if (!silent) {
+                                Toast.makeText(MainActivity.this, "检查更新失败：" + failure, 0).show();
+                            }
+                            return;
+                        }
+                        String localName = RuntimeInstaller.mobileVersionName(MainActivity.this);
+                        m17lambda$startServer$16$comdshmobileMainActivity("[version] 手机版本 " + RuntimeInstaller.mobileVersion(MainActivity.this) + "，最新发布 " + tag);
+                        if (isNewerVersion(tag, localName)) {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle("发现新版本 " + tag)
+                                    .setMessage("当前手机版本 " + localName + "，最新发布 " + tag
+                                            + "。\n\n到发布页下载新 APK 覆盖安装即可，聊天记录会保留。")
+                                    .setPositiveButton("打开发布页", new DialogInterface.OnClickListener() {
+                                        @Override // android.content.DialogInterface.OnClickListener
+                                        public void onClick(DialogInterface dialogInterface, int i) {
+                                            openReleasePage();
+                                        }
+                                    })
+                                    .setNegativeButton("稍后", (DialogInterface.OnClickListener) null)
+                                    .show();
+                        } else if (!silent) {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle("已是最新")
+                                    .setMessage("当前手机版本 " + RuntimeInstaller.mobileVersion(MainActivity.this) + "，最新发布 " + tag + "。")
+                                    .setPositiveButton("关闭", (DialogInterface.OnClickListener) null)
+                                    .show();
+                        }
+                    }
+                });
+            }
+        }, "version-check").start();
+    }
+
+    /** 版本号比较：remote 比 local 新返回 true（如 v5.1 > 5.0）。 */
+    private static boolean isNewerVersion(String remote, String local) {
+        int[] a = parseVersionParts(remote);
+        int[] b = parseVersionParts(local);
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int x = i < a.length ? a[i] : 0;
+            int y = i < b.length ? b[i] : 0;
+            if (x != y) {
+                return x > y;
+            }
+        }
+        return false;
+    }
+
+    private static int[] parseVersionParts(String text) {
+        if (text == null) {
+            return new int[0];
+        }
+        String value = text.trim();
+        if (value.startsWith("v") || value.startsWith("V")) {
+            value = value.substring(1);
+        }
+        String[] parts = value.split("\\.");
+        int[] out = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                out[i] = Integer.parseInt(parts[i].trim());
+            } catch (Exception e) {
+                out[i] = 0;
+            }
+        }
+        return out;
     }
 
     private void openTermux() {

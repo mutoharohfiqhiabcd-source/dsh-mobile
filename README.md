@@ -22,17 +22,24 @@ APK（assets 里塞着 Debian rootfs + Node 24 + DSH 的 npm 部署）
 
 官方 DSH 的目标平台里 **Linux arm64 + glibc 是支持的**，而 Android 自带的 Bionic libc 不兼容（sharp、node-pty、native/system 等原生模块都会崩）。所以套一层 Debian 就等于把「Android」伪装成了「官方支持的 linux-arm64」——这是整条路线能成立的关键。
 
-## 当前版本：5.0
+## 当前版本：5.1
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | **5.0**（versionCode 22） |
+| 版本 | **5.1**（versionCode 23） |
 | 内置 Harness | **0.2.2-rc.1** |
 | 运行时 | proot + Debian 12 (aarch64) + Node.js 24.18.0 |
 | 安装包 | 299.6 MB（4.x 为 894 MB） |
 | 解压后占用 | 约 1.1 GB（4.x 约 3 GB） |
 | 架构要求 | arm64-v8a，Android 8.0 及以上 |
-| SHA-256 | `21D57984C5FA3FB5CC3E9DA12ED945CAC808A6AC6A66B042D78563FB504C6486` |
+| SHA-256 | `9FF48AE4BF11E4CC59B76FAEA408FA5A1E53A1A177E22A00DF77751E360EA117` |
+
+5.1 修复：
+
+- **修掉「每次重开 App 都重新解压 rootfs」的 bug**：原来是按内置 DSH 版本判断运行时是否就绪，且标记文件路径少了一层 `rootfs/`，导致每次都判定「旧版运行时」再解压一遍（手机 3–8 分钟）；现在解压成功会写入**手机版本标记**（`.dsh-mobile-version` = `versionName (versionCode)`），**同一版本重启直接复用**，只有装了新版本才重解压；
+- **版本自检**：控制台新增「版本自检 / 检查更新」，显示手机版本、运行时标记、内置 DSH 版本、rootfs 就绪状态，并可联网（Gitee）检查最新发布版本；
+- **免解压升级**：5.0 → 5.1 的 rootfs 资产没有变化，首次启动会「采纳」旧运行时并补写标记，**不用再等一次解压**，聊天记录保持不动；
+- **升级保护加强**：DSH_HOME 暂存失败会中止解压（不再冒着丢数据继续）；解压/恢复中断的暂存目录会在下次启动兜底搬回；自动清理老 bug 留下的 `rootfs.old-*` 残留。
 
 5.0 相对 4.x 的变化：
 
@@ -56,7 +63,7 @@ APK（assets 里塞着 Debian rootfs + Node 24 + DSH 的 npm 部署）
 
 ## 下载
 
-**[Releases](https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/latest)** 页面里的 `DSH-Mobile-v5.0-arm64.apk`。
+**[Releases](https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/latest)** 页面里的 `DSH-Mobile-v5.1-arm64.apk`。
 
 - GitHub Release 是本仓库的正式发布渠道；
 - 国内镜像下载页：[gitee.com/dsh-mobile/dsh-mobile](https://gitee.com/dsh-mobile/dsh-mobile)；
@@ -68,7 +75,7 @@ APK（assets 里塞着 Debian rootfs + Node 24 + DSH 的 npm 部署）
 2. 首次打开会请求存储权限（允许后 DSH 才能读写手机文件），随后解压 rootfs，约需 **3–8 分钟**；
 3. 解压完成自动进入 DSH 界面，在界面里登录 / 配置自己的模型。
 
-**覆盖安装**：4.7 / 4.8 可直接覆盖（签名相同）；**4.3 及更早版本签名不同，需要先卸载**（会清数据）。
+**覆盖安装**：5.0 / 4.7 / 4.8 可直接覆盖（签名相同，聊天记录会保留）；**4.3 及更早版本签名不同，需要先卸载**（会清数据）。
 
 **需要**：arm64 手机、Android 8.0+、约 2 GB 空闲空间。
 

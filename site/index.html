@@ -229,7 +229,7 @@
           也不用导入 rootfs 或粘贴 token。
         </p>
         <div class="cta" id="download">
-          <a class="btn btn-primary" href="https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/download/v5.0/DSH-Mobile-v5.0-arm64.apk">
+          <a class="btn btn-primary" href="https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/download/v5.2/DSH-Mobile-v5.2-arm64.apk">
             ⬇ 下载 APK（约 300 MB）
           </a>
           <a class="btn btn-ghost" href="#faq">
@@ -237,7 +237,7 @@
           </a>
         </div>
         <div class="meta">
-          <span>版本 <b>5.0</b></span>
+          <span>版本 <b>5.2</b></span>
           <span>内置 DSH <b>0.2.2-rc.1</b></span>
           <span>架构 <b>arm64-v8a</b></span>
           <span>系统 <b>Android 8.0+</b></span>
@@ -245,7 +245,7 @@
           <span>许可 <b>MIT</b></span>
         </div>
         <div class="meta" style="margin-top:10px;color:var(--accent-2)">
-          <span>v5.0：升级内置 DSH 到 0.2.2-rc.1 · 默认「完全文件访问」权限 · 支持选择手机文件上传 / 下载保存到「下载」目录</span>
+          <span>v5.2：修复重启/重开后 DSH 起不来（3080 被残留进程占用） · 控制台新增「版本自检 / 清理残留 DSH 进程」 · 修复每次重开都重新解压 rootfs</span>
         </div>
       </div>
       <div class="phone">
@@ -368,7 +368,7 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
         <h2>三步开始使用</h2>
         <p class="sub">首次启动需要解压约 1.1 GB 的运行时，之后每次点图标几秒进入。</p>
         <ol class="steps">
-          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 300 MB）。从 4.7 / 4.8 升级可直接覆盖安装，聊天记录会保留。</li>
+          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 300 MB）。从 5.0 / 5.1 升级可直接覆盖安装（4.7 / 4.8 也可以），聊天记录会保留。</li>
           <li><b>首次启动 / 升级</b>：授予存储权限 → 自动解压 rootfs，约 3–8 分钟（保持前台）。</li>
           <li><b>开始使用</b>：自动进入 DSH 界面；首次需自行登录 / 配置模型，之后切后台也会保持运行。</li>
         </ol>

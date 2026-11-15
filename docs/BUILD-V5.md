@@ -97,4 +97,5 @@ exec node /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js \
 - **同一版本再次启动不应重新解压**（日志直接 start DSH）；只有 App 版本变了（运行时标记 `.dsh-mobile-version` 与当前 `versionName (versionCode)` 不一致）才会重解压；
 - 覆盖安装同一签名的旧版本时，`DSH_HOME`（`/root/.dsh-phone`）要迁移成功，聊天记录不丢；
 - 5.0 → 5.1 这种「rootfs 资产没变、只改了 App」的升级会走「免解压采纳」：首次启动直接补写手机版本标记；
-- 手机端自检入口：DSH 界面右上角「⋯」→「版本自检 / 检查更新」，可看手机版本 / 运行时标记 / rootfs 就绪状态，并能联网检查最新发布版本。
+- 手机端自检入口：DSH 界面右上角「⋯」→「版本自检 / 检查更新」，可看手机版本 / 运行时标记 / rootfs 就绪状态，并能联网检查最新发布版本；
+- 重启/重开 App 不应再出现 `listen EADDRINUSE: 127.0.0.1:3080`：停止会杀整棵 proot 进程树，启动前会清理残留 DSH 进程并等端口空出；控制台里也有「清理残留 DSH 进程」可手动兜底。

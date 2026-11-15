@@ -29,6 +29,11 @@ public final class RuntimeInstaller {
     public static final String MARK_HARNESS = "opt/dsh/.dsh-mobile-harness";
     /** 手机版本标记：解压成功时写入 rootfs 根目录，内容=当前 App「versionName (versionCode)」。 */
     public static final String MARK_MOBILE = ".dsh-mobile-version";
+    /**
+     * 与当前内置 rootfs 资产内容一致的旧手机版本：这些版本升上来可以「免解压采纳」。
+     * 内置 rootfs 资产变了就要同步删掉不再同资产的版本（否则会漏一次重解压）。
+     */
+    private static final String[] COMPATIBLE_RUNTIME_VERSIONS = {"5.0", "5.1"};
     /** 重建 rootfs 时暂存用户数据（/root/.dsh-phone：聊天记录 / 登录凭据 / 设置）的目录名。 */
     private static final String PRESERVED_HOME = "dsh-home-preserved";
     private static final String[] BINARIES = {"proot", "loader", "loader32", "libtalloc.so.2", "libandroid-shmem.so"};
@@ -230,7 +235,9 @@ public final class RuntimeInstaller {
     public static boolean adoptLegacyRuntimeIfPossible(Context context) {
         File filesDir = context.getFilesDir();
         File rootfs = new File(filesDir, "rootfs");
-        if (readMarker(new File(rootfs, MARK_MOBILE)) != null) {
+        String current = mobileVersion(context);
+        String recorded = readMarker(new File(rootfs, MARK_MOBILE));
+        if (current.equals(recorded)) {
             return false;
         }
         if (new File(rootfs, MARK_IN_PROGRESS).exists()) {
@@ -242,12 +249,33 @@ public final class RuntimeInstaller {
         if (!new File(rootfs, "opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").exists()) {
             return false;
         }
-        if (!HARNESS_VERSION.equals(readMarker(new File(rootfs, MARK_HARNESS)))) {
+        if (recorded != null) {
+            // 有标记：只有「同 rootfs 资产」的旧版本才能直接采纳，避免 DSH/rootfs 升级时跳过重解压
+            String recordedName = recorded;
+            int space = recordedName.indexOf(' ');
+            if (space > 0) {
+                recordedName = recordedName.substring(0, space);
+            }
+            if (!isCompatibleRuntimeVersion(recordedName)) {
+                Log.i(TAG, "旧运行时 " + recorded + " 与当前 rootfs 资产不同，需要重新解压");
+                return false;
+            }
+        } else if (!HARNESS_VERSION.equals(readMarker(new File(rootfs, MARK_HARNESS)))) {
+            Log.i(TAG, "无手机版本标记且 DSH 版本不一致，需要重新解压");
             return false;
         }
-        writeMarkerQuietly(new File(rootfs, MARK_MOBILE), mobileVersion(context));
-        Log.i(TAG, "免解压采纳旧 runtime，补写手机版本标记: " + mobileVersion(context));
+        writeMarkerQuietly(new File(rootfs, MARK_MOBILE), current);
+        Log.i(TAG, "免解压采纳运行时（" + (recorded == null ? "无标记" : recorded) + " → " + current + "）");
         return true;
+    }
+
+    private static boolean isCompatibleRuntimeVersion(String versionName) {
+        for (String item : COMPATIBLE_RUNTIME_VERSIONS) {
+            if (item.equals(versionName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 版本自检文本（控制台「版本自检」显示）。 */

@@ -597,7 +597,7 @@ public class MainActivity extends Activity {
     }
 
     private void showDevMenu() {
-        new AlertDialog.Builder(this).setTitle("DSH 控制台").setItems(new String[]{"查看日志", "复制日志", "版本自检 / 检查更新", "文件权限与存储状态", "重新申请存储权限", "打开应用设置", "重启 DSH", "重新加载页面", "停止 DSH 并退出"}, new DialogInterface.OnClickListener() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda13
+        new AlertDialog.Builder(this).setTitle("DSH 控制台").setItems(new String[]{"查看日志", "复制日志", "版本自检 / 检查更新", "文件权限与存储状态", "重新申请存储权限", "打开应用设置", "重启 DSH", "清理残留 DSH 进程", "重新加载页面", "停止 DSH 并退出"}, new DialogInterface.OnClickListener() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda13
             @Override // android.content.DialogInterface.OnClickListener
             public final void onClick(DialogInterface dialogInterface, int i) {
                 MainActivity.this.m15lambda$showDevMenu$5$comdshmobileMainActivity(dialogInterface, i);
@@ -630,9 +630,12 @@ public class MainActivity extends Activity {
                 restartServer();
                 break;
             case 7:
-                this.web.reload();
+                cleanupOrphanRuntime();
                 break;
             case 8:
+                this.web.reload();
+                break;
+            case 9:
                 stopAndExit();
                 break;
         }
@@ -645,22 +648,28 @@ public class MainActivity extends Activity {
 
     private void restartServer() {
         m17lambda$startServer$16$comdshmobileMainActivity("手动重启 DSH…");
-        ProotServer prootServer = this.server;
-        if (prootServer != null) {
-            prootServer.stop();
-        }
+        final ProotServer prootServer = this.server;
         this.server = null;
         sServer = null;
         sTokenUrl = null;
         stopDshService();
         this.web.loadUrl("about:blank");
         showBusy("正在重启 DSH…");
-        this.ui.postDelayed(new Runnable() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda5
+        // 停止要杀进程树、等 3080 空出来，放到后台线程，避免卡住界面
+        new Thread(new Runnable() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda5
             @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.this.startServer();
+            public void run() {
+                if (prootServer != null) {
+                    prootServer.stop();
+                }
+                ui.postDelayed(new Runnable() {
+                    @Override // java.lang.Runnable
+                    public void run() {
+                        MainActivity.this.startServer();
+                    }
+                }, 300L);
             }
-        }, 500L);
+        }, "restart-server").start();
     }
 
     /* JADX INFO: Access modifiers changed from: private */
@@ -879,35 +888,53 @@ public class MainActivity extends Activity {
     /* JADX INFO: Access modifiers changed from: private */
     public void startServer() {
         ProotServer prootServer = this.server;
-        if (prootServer == null || !prootServer.isRunning()) {
-            try {
-                RuntimeInstaller.installBinaries(this);
+        if (prootServer != null && prootServer.isRunning()) {
+            return;
+        }
+        showBusy("正在启动 DSH（proot → Debian → node）…");
+        // 启动前要清理残留进程、等 3080 空出来，放到后台线程，避免卡住界面
+        new Thread(new Runnable() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda0
+            @Override // java.lang.Runnable
+            public void run() {
                 try {
-                    RuntimeInstaller.applyPatches(this, new RuntimeInstaller.Logger() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda0
-                        @Override // com.dsh.mobile.RuntimeInstaller.Logger
-                        public final void log(String str) {
-                            MainActivity.this.m18lambda$startServer$17$comdshmobileMainActivity(str);
+                    RuntimeInstaller.installBinaries(MainActivity.this);
+                    try {
+                        RuntimeInstaller.applyPatches(MainActivity.this, new RuntimeInstaller.Logger() { // from class: com.dsh.mobile.MainActivity$$ExternalSyntheticLambda20
+                            @Override // com.dsh.mobile.RuntimeInstaller.Logger
+                            public final void log(String str) {
+                                MainActivity.this.m18lambda$startServer$17$comdshmobileMainActivity(str);
+                            }
+                        });
+                    } catch (Exception e) {
+                        m17lambda$startServer$16$comdshmobileMainActivity("补丁应用失败: " + e);
+                    }
+                    final ProotServer prootServer2 = new ProotServer();
+                    MainActivity.this.server = prootServer2;
+                    sServer = prootServer2;
+                    try {
+                        prootServer2.start(MainActivity.this, new AnonymousClass3());
+                    } catch (final Exception e2) {
+                        Log.e(TAG, "start failed", e2);
+                        m17lambda$startServer$16$comdshmobileMainActivity("启动失败: " + e2);
+                        ui.post(new Runnable() {
+                            @Override // java.lang.Runnable
+                            public void run() {
+                                showImportUi("启动失败：" + e2.getMessage()
+                                        + "\n\n如果提示 3080 端口被占用：到「设置 → 应用 → DSH → 强行停止」后重开 App（v5.2 起会自动清理残留进程）。");
+                            }
+                        });
+                    }
+                } catch (final Exception e3) {
+                    m17lambda$startServer$16$comdshmobileMainActivity("运行时安装失败: " + e3);
+                    ui.post(new Runnable() {
+                        @Override // java.lang.Runnable
+                        public void run() {
+                            showImportUi("运行时安装失败：" + e3.getMessage());
                         }
                     });
-                } catch (Exception e) {
-                    m17lambda$startServer$16$comdshmobileMainActivity("补丁应用失败: " + e);
                 }
-                showBusy("正在启动 DSH（proot → Debian → node）…");
-                ProotServer prootServer2 = new ProotServer();
-                this.server = prootServer2;
-                sServer = prootServer2;
-                try {
-                    prootServer2.start(this, new AnonymousClass3());
-                } catch (Exception e2) {
-                    Log.e(TAG, "start failed", e2);
-                    m17lambda$startServer$16$comdshmobileMainActivity("启动失败: " + e2);
-                    showImportUi("启动失败：" + e2.getMessage());
-                }
-            } catch (Exception e3) {
-                m17lambda$startServer$16$comdshmobileMainActivity("运行时安装失败: " + e3);
-                showImportUi("运行时安装失败：" + e3.getMessage());
             }
-        }
+        }, "dsh-start").start();
     }
 
     /* renamed from: lambda$startServer$17$com-dsh-mobile-MainActivity, reason: not valid java name */
@@ -1156,6 +1183,23 @@ public class MainActivity extends Activity {
             }
         }
         return out;
+    }
+
+    /** 手动清理上次异常退出留下的 DSH/proot 残留进程（会释放 3080 端口）。 */
+    private void cleanupOrphanRuntime() {
+        new Thread(new Runnable() {
+            @Override // java.lang.Runnable
+            public void run() {
+                final int killed = ProotServer.killOrphanRuntime(getFilesDir());
+                ui.post(new Runnable() {
+                    @Override // java.lang.Runnable
+                    public void run() {
+                        m17lambda$startServer$16$comdshmobileMainActivity("[proc] 手动清理残留 DSH 进程 " + killed + " 个");
+                        Toast.makeText(MainActivity.this, killed > 0 ? ("已清理 " + killed + " 个残留进程，可以重启 DSH 了") : "没有发现残留 DSH 进程", 0).show();
+                    }
+                });
+            }
+        }, "kill-orphan").start();
     }
 
     private void openTermux() {

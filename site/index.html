@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>DSH Mobile — 把 DeepSeek Harness 装进手机</title>
-<meta name="description" content="DSH Mobile：把 DeepSeek Harness (DSH) 打包成单文件 Android APK。内置 proot + Debian 12 + Node.js 24，装上点图标即用，无需电脑、Termux 或 root。" />
+<meta name="description" content="DSH Mobile：把 DeepSeek Harness (DSH) 打包成单文件 Android APK。内置 proot + Debian 13 (trixie) + Node.js 24，装上点图标即用，无需电脑、Termux 或 root。" />
 <meta property="og:title" content="DSH Mobile — 把 DeepSeek Harness 装进手机" />
-<meta property="og:description" content="单文件 Android APK，内置 proot + Debian 12 + Node.js 24 + DSH。无需电脑 / Termux / root。" />
+<meta property="og:description" content="单文件 Android APK，内置 proot + Debian 13 (trixie) + Node.js 24 + DSH。无需电脑 / Termux / root。" />
 <meta property="og:image" content="assets/shot-chat.jpg" />
 <link rel="icon" href="assets/icon-512.png" />
 <style>
@@ -224,28 +224,29 @@
         <div class="tag">● 单文件 APK · 装上即用</div>
         <h1>把 <span class="grad">DeepSeek Harness</span><br />装进你的手机</h1>
         <p class="lead">
-          一个 APK 内置 <b>proot + Debian 12 + Node.js 24 + DSH 本体</b>。
+          一个 APK 内置 <b>proot + Debian 13 (trixie) + Node.js 24 + DSH 本体</b>。
           安装、点图标、直接用 —— 不需要电脑、不需要 Termux、不需要 root，
           也不用导入 rootfs 或粘贴 token。
         </p>
         <div class="cta" id="download">
-          <a class="btn btn-primary" href="https://github.com/mutoharohfiqhiabcd-source/dsh-mobile/releases/download/v5.2/DSH-Mobile-v5.2-arm64.apk">
-            ⬇ 下载 APK（约 300 MB）
+          <a class="btn btn-primary" href="https://github.com/mutoharohfiqabcd-source/dsh-mobile/releases/tag/b-1.1.9">
+            ⬇ 下载 APK（约 1.0 GB，GitHub 分 12 卷）
           </a>
           <a class="btn btn-ghost" href="#faq">
             常见问题 →
           </a>
         </div>
         <div class="meta">
-          <span>版本 <b>5.2</b></span>
+          <span>版本 <b>B-1.1.9</b></span>
           <span>内置 DSH <b>0.2.2-rc.1</b></span>
           <span>架构 <b>arm64-v8a</b></span>
           <span>系统 <b>Android 8.0+</b></span>
-          <span>空间 <b>约 2 GB</b></span>
+          <span>空间 <b>约 6 GB</b></span>
           <span>许可 <b>MIT</b></span>
         </div>
         <div class="meta" style="margin-top:10px;color:var(--accent-2)">
-          <span>v5.2：修复重启/重开后 DSH 起不来（3080 被残留进程占用） · 控制台新增「版本自检 / 清理残留 DSH 进程」 · 修复每次重开都重新解压 rootfs</span>
+          <span>B-1.1.9：全弹窗深色卡片重做 + 缺密钥检测与引导 + 插件推荐（手机适配，npm 源）+ 运行中「DeepSeek 正在操作」中止浮窗 + 人格预置 / 热补丁 / 首次教程；rootfs 已清空内置凭据，密钥请自行申请</span>
+        <div class="meta" style="margin-top:6px;color:var(--muted)"><span>GitHub 单文件大上传偶发超时：Release 把 APK 拆成 12 卷（part1–part12），下载后按顺序合并；合并命令与 SHA-256 见 Release 附件 part-join-readme.txt。</span></div>
         </div>
       </div>
       <div class="phone">
@@ -348,12 +349,12 @@
       <h2>为什么套一层 Debian</h2>
       <p class="sub">官方 DSH 支持 Linux arm64 + glibc，但 Android 用的是 Bionic libc —— 所以套一层 Debian，把手机伪装成官方支持的平台。</p>
       <div class="flow">APK（assets 内塞着 Debian rootfs + Node.js 24 + DSH 0.2.2-rc.1）
- │  首次启动 / 升级：解压到 App 私有目录（约 1.1 GB）
+ │  首次启动 / 升级：解压到 App 私有目录（约 3.1 GB）
  ▼
 proot（用户态 chroot / ptrace，无需 root、无需内核模块）
  │
  ▼
-Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.1:3080)
+Debian 13 (trixie, aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.1:3080)
                                                   │
                                                   ▼
                                      App 内置 WebView 直接打开</div>
@@ -366,10 +367,10 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
       <div>
         <div class="eyebrow">上手</div>
         <h2>三步开始使用</h2>
-        <p class="sub">首次启动需要解压约 1.1 GB 的运行时，之后每次点图标几秒进入。</p>
+        <p class="sub">首次启动需要解压约 5 GB 的运行时，之后每次点图标几秒进入。</p>
         <ol class="steps">
-          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 300 MB）。从 5.0 / 5.1 升级可直接覆盖安装（4.7 / 4.8 也可以），聊天记录会保留。</li>
-          <li><b>首次启动 / 升级</b>：授予存储权限 → 自动解压 rootfs，约 3–8 分钟（保持前台）。</li>
+          <li><b>下载安装</b>：允许「安装未知来源应用」，安装 APK（约 1.0 GB）。从 B-1.1.x / 5.3 / 5.2 / 5.1 / 5.0 / 4.7 / 4.8 升级可直接覆盖安装，聊天记录会保留。</li>
+          <li><b>首次启动 / 升级</b>：授予存储权限 → 自动解压 rootfs，约 10–20 分钟（保持前台）。</li>
           <li><b>开始使用</b>：自动进入 DSH 界面；首次需自行登录 / 配置模型，之后切后台也会保持运行。</li>
         </ol>
         <div style="height:18px"></div>
@@ -392,6 +393,23 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
     </div>
   </section>
 
+  <!-- HISTORY -->
+  <section id="history">
+    <div class="wrap">
+      <div class="eyebrow">更新历史</div>
+      <h2>从 5.0 到 B-1.1.9</h2>
+      <ul style="color:var(--muted);font-size:14.5px;line-height:1.9;padding-left:20px;margin:0">
+        <li><b style="color:var(--text)">B-1.1.9</b>　全弹窗深色圆角卡片重做；教程弹窗固定按钮 + 中间滚动；缺密钥检测与「现在去填」引导；插件推荐改手机适配（npm 包名源、对齐内置 DSH、去掉 Windows 专用更新器）；运行中左下角小鲸鱼娘浮窗「DeepSeek 正在操作」+ 蓝色「中止操作」按钮。</li>
+        <li><b style="color:var(--text)">B-1.1.4 ~ B-1.1.8</b>　安全脱敏（rootfs 清空内置凭据）；手机人格预置（三处 AGENTS.md，第一轮只跑 <code>dshphone info</code>）；dsh-phone 技能 + PHONE.md；热补丁（改人格/技能不用重装）；首次使用图文教程；插件推荐与勾选；密钥检测与引导。</li>
+        <li><b style="color:var(--text)">2026-11-29 更新</b>　DSH Mobile 免费开源；为 DSH 制作小插件，像手机助手一样快速调取应用（<code>dshphone</code>）；为免 root 环境专门优化部分项目。</li>
+        <li><b style="color:var(--text)">5.3</b>　更换系统为 Debian 13 (trixie)；补齐编程环境（884 个 Debian 包）；包体约 1 GB + 解压后约 5 GB，合计约 6 GB；暂未针对 root 环境优化（下个版本可能尝试）。</li>
+        <li><b style="color:var(--text)">5.2</b>　修复重开 App 后 3080 被残留进程占用；控制台新增「清理残留 DSH 进程」。</li>
+        <li><b style="color:var(--text)">5.1</b>　修复每次重开都重新解压 rootfs（写入手机版本标记）；新增版本自检；免解压采纳旧运行时。</li>
+        <li><b style="color:var(--text)">5.0</b>　DSH 升级到 0.2.2-rc.1；运行时改 npm 部署、体积降到 299.6 MB；默认完全文件访问；支持选择手机文件上传 / 下载保存到「下载」目录。</li>
+      </ul>
+    </div>
+  </section>
+
   <!-- FAQ -->
   <section id="faq">
     <div class="wrap">
@@ -400,18 +418,18 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
       <p class="sub"></p>
 
       <details>
-        <summary>为什么安装包这么大（约 300 MB）？</summary>
-        <p>里面是完整的 Debian 12 用户空间 + Node.js 24 + DSH 0.2.2-rc.1 及其全部依赖。Android 的 libc 与官方 Linux 运行时二进制不兼容，必须自带一整套 glibc 环境；5.0 去掉了旧版打包进去的源码树与 pnpm 缓存，体积比 4.x（893 MB）小了三分之二。</p>
+        <summary>为什么安装包这么大（约 1.0 GB）？</summary>
+        <p>里面是完整的 Debian 13（trixie）用户空间 + Node.js 24 + DSH 0.2.2-rc.1 及其全部依赖。Android 的 libc 与官方 Linux 运行时二进制不兼容，必须自带一整套 glibc 环境；5.0 曾把体积压到 300 MB（去掉旧版源码树与 pnpm 缓存）；5.3 走「全量预装」路线，直接把 884 个 Debian 包装进 rootfs（ripgrep、jq、ffmpeg、ImageMagick、pandoc、tesseract、LibreOffice 25.2、Python 3.13 全部库、gcc/binutils），安装包因此约 1.0 GB，换来开箱即用的完整工具链（deb 集合约 400 MB，解压后约 1.9 GB）。</p>
       </details>
 
       <details>
         <summary>DSH 能读写我手机上的文件吗？</summary>
-        <p>能。5.0 默认给内置 Agent <b>「完全文件访问」</b>权限：proot 里的 <code>/sdcard</code> 就是手机内部存储，DSH 可直接读写；聊天框的回形针可以选择手机文件上传，DSH 生成的文件会保存到系统「下载」目录。想收回权限时，在会话里输入 <code>/permission workspace-write</code>。</p>
+        <p>默认给内置 Agent <b>「完全文件访问」</b>权限：proot 里的 <code>/sdcard</code> 就是手机内部存储，DSH 可直接读写；聊天框的回形针可以选择手机文件上传，DSH 生成的文件会保存到系统「下载」目录。手机上还可以说「打开微信」——内置 <code>dshphone</code> 工具直接调起应用。想收回权限时，在会话里输入 <code>/permission workspace-write</code>。</p>
       </details>
 
       <details>
         <summary>我的手机能装吗？</summary>
-        <p>需要 arm64（绝大多数 2019 年后的安卓机）、Android 8.0+、约 2 GB 空闲存储。x86 模拟器不支持。</p>
+        <p>需要 arm64（绝大多数 2019 年后的安卓机）、Android 8.0+、约 6 GB 空闲存储。x86 模拟器不支持。</p>
       </details>
 
       <details>
@@ -431,7 +449,7 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
 
       <details>
         <summary>开源吗？能自己构建吗？</summary>
-        <p>MIT 许可。构建脚本、rootfs 制作流程和踩坑记录都在 <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">Gitee 仓库</a> 里。</p>
+        <p>MIT 许可。构建脚本、rootfs 制作流程和踩坑记录都在 <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile" target="_blank" rel="noreferrer">GitHub 仓库</a> 里。</p>
       </details>
     </div>
   </section>
@@ -441,8 +459,8 @@ Debian 12 (aarch64, glibc)  →  Node.js 24  →  DSH 0.2.2 web server (127.0.0.
   <div class="wrap row">
     <div><b>DSH Mobile</b> · MIT License · 与 DeepSeek 官方无关，仅供学习研究</div>
     <div>
-      <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">Gitee 仓库</a> ·
-      <a href="https://gitee.com/dsh-mobile/dsh-mobile" target="_blank" rel="noreferrer">下载页</a> ·
+      <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile" target="_blank" rel="noreferrer">GitHub 仓库</a> ·
+      <a href="https://github.com/mutoharohfiqabcd-source/dsh-mobile" target="_blank" rel="noreferrer">发布页</a> ·
       <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noreferrer">DeepSeek Harness</a>
     </div>
   </div>

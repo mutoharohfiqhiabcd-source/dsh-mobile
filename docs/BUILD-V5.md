@@ -38,7 +38,7 @@ npm install --os=linux --cpu=arm64 --libc=glibc \
 
 ## 2. 重组 rootfs
 
-以**上一版 rootfs** 为基底（Debian 12 + Node 24 这一层不变），只替换 DSH：
+以**上一版 rootfs** 为基底（Debian 13 (trixie) + Node 24 这一层不变），只替换 DSH：
 
 1. 流式读取旧 `rootfs.tar.gz`，跳过 `opt/dsh/**`、`root/.local/**`、`root/start-dsh.sh`；
 2. 写入新的 `opt/dsh/node_modules/...`（上面的 npm 部署）与版本标记文件；

@@ -54,7 +54,7 @@ bash scripts/fetch-overlay.sh          # 产出 apk/assets/overlay/opt/dsh/nativ
 
 ## 3. 准备 rootfs.tar.gz
 
-这是最重的一步：需要一个 **Debian 12 (aarch64, glibc) + Node.js 24 + DSH（带 node_modules）** 的
+这是最重的一步：需要一个 **Debian 13 (trixie, aarch64, glibc) + Node.js 24 + DSH（带 node_modules）** 的
 rootfs，打包成 `apk/rootfs-asset/rootfs.tar.gz`。
 
 ### 方案 A：用 `rootfs/` 里的脚本（推荐，原作者用的路线）
